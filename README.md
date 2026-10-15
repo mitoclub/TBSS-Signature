@@ -20,26 +20,28 @@ python -m pip install jupyterlab
 ```
 
 Run the stages in order; every notebook works from the repository root or from
-its own stage folder. Then check the two data contracts:
+its own stage folder. Then check the data contracts:
 
 ```bash
-python verify_cohorts.py                    # stages 2-5: cohorts and gene order
-python 6amino_acid_shift/verify_midori.py   # stage 6: MIDORI2 data and figures
+python verify_cohorts.py                          # stages 2-5: cohorts and gene order
+python 6amino_acid_shift/verify_midori.py         # stage 6: MIDORI2 data and figures
+python 7amino_acid_gradient/verify_gradient.py    # stage 7: positions, fits, notebook
 ```
 
-Both verifiers are plain scripts with no test framework and no network access.
-The COSMIC signature substage in `5context192/signatures/` needs its own
-environment and R; see its README.
+All three verifiers are plain scripts with no test framework and no network access.
+The stage-7 verifier needs only the tracked stage-6 table, not the MIDORI2
+archives. The COSMIC signature substage in `5context192/signatures/` needs its
+own environment and R; see its README.
 
 ## Two data sources, two species sets
 
 The project has two independent inputs, and they are **not** expected to cover
 the same species:
 
-| | Stages 1-5 | Stage 6 |
+| | Stages 1-5 | Stages 6-7 |
 |---|---|---|
 | Input | `MutSpecVertebrates12/192.csv.gz` | MIDORI2 GB272 FASTA archives |
-| Quantity | reconstructed substitutions from a phylogeny | amino-acid and codon counts |
+| Quantity | reconstructed substitutions from a phylogeny | amino-acid and codon counts (stage 7: their positions) |
 | Species | 828 mammals, 4 genes (`CO1`, `CO3`, `Cytb`, `ND2`) | 1,932 mammals, 10 genes |
 
 Stages 1-5 can only use species for which mutations were reconstructed on a
@@ -79,7 +81,7 @@ genes cannot be placed on the current gradient without redefining it.
 ```text
 mtdna.py                          canonical gene order, coordinates, DssH proxy
 verify_cohorts.py                 matched-cohort and gene-order contract check
-requirements.txt                  pinned Python environment for stages 1-6
+requirements.txt                  pinned Python environment for stages 1-7
 1init_data/
 |-- data/                         source datasets
 |-- Check192spec.ipynb            input quality-control notebook
@@ -119,6 +121,12 @@ requirements.txt                  pinned Python environment for stages 1-6
 |-- verify_midori.py              stage-6 data and figure contract check
 |-- AminoAcidShift.ipynb
 `-- README.md
+7amino_acid_gradient/
+|-- figures/                      taxon, summary, gene heatmap, example slopes and fits
+|-- amino_acid_gradient.py        residue-to-codon positions and one logistic fit
+|-- verify_gradient.py            stage-7 position, fit, aggregation, and output check
+|-- AminoAcidGradient.ipynb
+`-- README.md
 ```
 
 ## Analysis order
@@ -149,10 +157,23 @@ requirements.txt                  pinned Python environment for stages 1-6
    forward gene-pair effects in compact matrices, and repeats every test
    separately without the 0.5 continuity correction on the genes that never
    need it.
+7. `7amino_acid_gradient` asks a within-protein question of the same sequences.
+   Do Asn, Lys, Gly, Pro, Phe, and Leu[TTA/TTG] change in representation from
+   the N- to the C-terminus inside each protein? Every residue is mapped to its
+   codon and to its normalised position. One logistic model is then fitted per
+   taxon × gene × category: 115,920 `statsmodels` GLMs by ordinary maximum
+   likelihood, with explicit rules for models that cannot be estimated. The
+   slopes are summarised within taxa, between taxa, and by gene. In this
+   descriptive first pass, most taxa share the sign within a gene, but the sign
+   changes between genes for every category. Lys, Phe, and Leu[TTA/TTG] lean
+   towards their expected direction, Asn and Gly do not, and Pro is unresolved.
 
 The main input for stages 2-4 is `1init_data/data/MutSpecVertebrates12.csv.gz`;
 stage 5 uses `MutSpecVertebrates192.csv.gz`. Stage 6 is independent of those
 inputs and uses only its cached MIDORI2 archives, so it can be run on its own.
+Stage 7 reads only the tracked stage-6 QC table
+(`6amino_acid_shift/data/derived_midori/midori_gene_sequences.csv.gz`). It needs
+neither the MIDORI2 archives nor a rerun of stages 1-6.
 
 ## What is tracked
 
@@ -164,7 +185,9 @@ script rebuilds are not; see the comments in [`.gitignore`](.gitignore).
 identical diffs.
 
 Stage 6 keeps only a source manifest and the final QC sequence table on disk;
-its derived analytical tables stay in notebook memory by design.
+its derived analytical tables stay in notebook memory by design. Stage 7
+follows the same rule: its optional table export (`EXPORT_TABLES`) writes to an
+ignored `data/` folder.
 
 ## Interpretation limits
 
