@@ -18,9 +18,8 @@ therefore within the same species cohort.
   normalized 192-component spectra.
 - `context192_analysis.py`: reusable parsing, heavy-strand orientation,
   validation, context-share, bootstrap-summary, and positional-slope helpers.
-- `../mtdna.py`: canonical gene order, rCRS coordinates, and the DssH proxy.
-  This stage no longer repeats the coordinates it shares with stage 4, so the
-  two cannot drift apart.
+- `../mtdna.py`: canonical gene order, rCRS coordinates, and the DssH proxy
+  shared with stage 4.
 
 Run `Context192MatchedGenes.ipynb` from either the repository root or this
 folder. The notebook creates `data/` and `figures/` automatically.
@@ -132,7 +131,8 @@ The `data/` folder contains:
 - `context_tsss_slopes_species_weighted.csv`: mammalian context gradients;
 - `context_tsss_slopes_within_substitution_share.csv`: gradients after
   conditioning on the total weight of each central substitution; and
-- `context_tsss_slope_sensitivity.csv`: the three views side by side.
+- `context_tsss_slope_sensitivity.csv`: comparison of whole-spectrum and
+  within-substitution slopes.
 
 The `figures/` folder contains:
 
@@ -144,9 +144,9 @@ The `figures/` folder contains:
 
 ## COSMIC signature assignment substage
 
-The [`signatures/`](signatures/) subfolder applies the reference
-`4signatures` workflow to each of the three mean matched-gene spectra with two
-independent implementations: SigProfilerAssignment in Python and mSigAct in R.
+The [signature assignment substage](signatures/README.md) fits each of the
+three mean matched-gene spectra with SigProfilerAssignment in Python and
+mSigAct in R.
 The strand-specific SBS192 profiles are converted to canonical SBS96 only at
 the COSMIC fitting boundary. It prepares the same high-transition,
 low-transition, and positive high-minus-low variants, with and without
@@ -157,8 +157,7 @@ limits.
 ## Interpretation limits
 
 - The x-axis uses fixed human rCRS gene coordinates and OriL for every sampled
-  vertebrate. It is a positional proxy, not species-specific time spent
-  single-stranded.
+  mammalian species. It describes genomic position on a common reference.
 - The 52 mammalian species remain phylogenetically non-independent and unevenly
   distributed among mammalian clades.
 - Only three genes define each slope, so gene identity, sequence composition,

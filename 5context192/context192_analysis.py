@@ -24,8 +24,6 @@ import re
 from pathlib import Path
 import sys
 
-import matplotlib.pyplot as plt
-from matplotlib.figure import Figure
 import numpy as np
 import pandas as pd
 
@@ -147,38 +145,6 @@ class ContextMutation:
     def reference_trinucleotide(self) -> str:
         return f"{self.left}{self.reference}{self.right}"
 
-    def __str__(self) -> str:
-        return (
-            f"{self.left}[{self.reference}>{self.alternate}]"
-            f"{self.right}"
-        )
-
-
-@dataclass(frozen=True)
-class Context192ProfileInfo:
-    """Dimensions and row-level opportunity QC for a matched table."""
-
-    genes: tuple[str, ...]
-    species: tuple[object, ...]
-    contexts: tuple[str, ...]
-    classes: tuple[object, ...]
-    class_counts: tuple[tuple[object, int], ...]
-    n_no_expected_opportunity: int
-    n_opportunity_observed_zero: int
-    n_opportunity_observed_positive: int
-
-    @property
-    def n_species(self) -> int:
-        return len(self.species)
-
-    @property
-    def n_genes(self) -> int:
-        return len(self.genes)
-
-    @property
-    def n_classes(self) -> int:
-        return len(self.classes)
-
 
 def parse_context_mutation(label: str) -> ContextMutation:
     """Parse and validate an exact ``L[REF>ALT]R`` mutation label."""
@@ -198,113 +164,15 @@ def parse_context_mutation(label: str) -> ContextMutation:
     return parsed
 
 
-def reverse_complement_context(label: str) -> str:
-    """Reverse-complement a complete context and its central substitution.
+def reverse_complement_context(context: ContextMutation) -> str:
+    """Complement both alleles and swap the complemented flanks."""
 
-    ``L[REF>ALT]R`` becomes
-    ``comp(R)[comp(REF)>comp(ALT)]comp(L)``.  Swapping the flanks is essential;
-    complementing only the central substitution is not a valid context
-    orientation change.
-    """
-
-    parsed = parse_context_mutation(label)
-    return str(
-        ContextMutation(
-            left=parsed.right.translate(_COMPLEMENT),
-            reference=parsed.reference.translate(_COMPLEMENT),
-            alternate=parsed.alternate.translate(_COMPLEMENT),
-            right=parsed.left.translate(_COMPLEMENT),
-        )
+    return (
+        f"{context.right.translate(_COMPLEMENT)}"
+        f"[{context.reference.translate(_COMPLEMENT)}>"
+        f"{context.alternate.translate(_COMPLEMENT)}]"
+        f"{context.left.translate(_COMPLEMENT)}"
     )
-
-
-def orient_contexts_to_heavy_strand(
-    data: pd.DataFrame,
-    *,
-    mutation_col: str = "Mut",
-    keep_original: bool = True,
-    original_col: str = "Mut_raw",
-    orientation_col: str = "ContextOrientation",
-) -> pd.DataFrame:
-    """Reverse-complement coding/light-strand labels exactly once.
-
-    The returned table carries ``ContextOrientation='heavy'``.  Calling this
-    function again on that table raises instead of silently undoing the first
-    transformation.  When a source already has an orientation column, its only
-    accepted pre-conversion value is ``'coding'``.  An unmarked source is
-    assumed to use the coding/light-strand convention of the supplied dataset.
-    """
-
-    if mutation_col not in data.columns:
-        raise ValueError(f"Missing mutation column: {mutation_col!r}")
-    if orientation_col in data.columns:
-        orientation = set(data[orientation_col].dropna().astype(str).str.lower())
-        if orientation == {"heavy"}:
-            raise ValueError("Contexts are already marked as heavy-strand oriented")
-        if orientation != {"coding"}:
-            raise ValueError(
-                f"{orientation_col!r} must contain only 'coding' before "
-                f"orientation; observed={sorted(orientation)}"
-            )
-    if keep_original and original_col != mutation_col and original_col in data.columns:
-        raise ValueError(
-            f"Cannot preserve source labels: {original_col!r} already exists"
-        )
-
-    unique_labels = pd.unique(data[mutation_col])
-    if pd.isna(unique_labels).any():
-        raise ValueError(f"{mutation_col!r} must not contain missing labels")
-    conversion = {
-        label: reverse_complement_context(str(label)) for label in unique_labels
-    }
-
-    result = data.copy()
-    if keep_original and original_col != mutation_col:
-        result[original_col] = result[mutation_col]
-    result[mutation_col] = result[mutation_col].map(conversion)
-    result[orientation_col] = "heavy"
-    result.attrs["context_orientation"] = "heavy"
-    return result
-
-
-def select_common_species_192(
-    data: pd.DataFrame,
-    genes: Sequence[str],
-    *,
-    species_col: str = "Species",
-    gene_col: str = "Gene",
-) -> tuple[pd.DataFrame, tuple[object, ...]]:
-    """Restrict a table to species present for every requested gene.
-
-    No taxonomic class is excluded.  This helper constructs the intersection;
-    call :func:`validate_matched_context192` afterwards to require complete,
-    normalized 192-component profiles.
-    """
-
-    ordered_genes = _normalise_genes(genes)
-    required = {species_col, gene_col}
-    missing = required.difference(data.columns)
-    if missing:
-        raise ValueError(f"Missing required columns: {sorted(missing)}")
-    if data[[species_col, gene_col]].isna().any().any():
-        raise ValueError("Species and gene identifiers must not be missing")
-
-    available_genes = set(data[gene_col])
-    absent = [gene for gene in ordered_genes if gene not in available_genes]
-    if absent:
-        raise ValueError(f"Genes absent from the input table: {absent}")
-    species_sets = [
-        set(data.loc[data[gene_col].eq(gene), species_col])
-        for gene in ordered_genes
-    ]
-    common = set.intersection(*species_sets)
-    if not common:
-        raise ValueError(f"No species are shared by all genes: {ordered_genes}")
-    species = tuple(sorted(common, key=str))
-    matched = data.loc[
-        data[gene_col].isin(ordered_genes) & data[species_col].isin(common)
-    ].copy()
-    return matched, species
 
 
 def annotate_context_qc(
@@ -380,7 +248,7 @@ def validate_matched_context192(
     observed_col: str = "Observed",
     require_sum_to_one: bool = True,
     atol: float = 1e-8,
-) -> Context192ProfileInfo:
+) -> None:
     """Validate exact, normalized, all-gene matched 192-component profiles.
 
     Validation distinguishes rows with no expected synonymous opportunity from
@@ -513,10 +381,7 @@ def validate_matched_context192(
             f"{value_col} must be zero where Expected > 0 but no event was observed"
         )
 
-    if class_col is None:
-        classes: tuple[object, ...] = ()
-        class_counts: tuple[tuple[object, int], ...] = ()
-    else:
+    if class_col is not None:
         species_classes = data[[species_col, class_col]].drop_duplicates()
         ambiguous = species_classes.groupby(species_col, observed=True)[
             class_col
@@ -526,120 +391,6 @@ def validate_matched_context192(
             raise ValueError(
                 f"Species map to multiple {class_col} values; examples: {examples}"
             )
-        counts = species_classes[class_col].value_counts(sort=False)
-        classes = tuple(sorted(counts.index, key=str))
-        class_counts = tuple((item, int(counts[item])) for item in classes)
-
-    status_counts = qc["OpportunityStatus"].value_counts()
-    return Context192ProfileInfo(
-        genes=ordered_genes,
-        species=tuple(sorted(species, key=str)),
-        contexts=contexts,
-        classes=classes,
-        class_counts=class_counts,
-        n_no_expected_opportunity=int(
-            status_counts.get("no_expected_opportunity", 0)
-        ),
-        n_opportunity_observed_zero=int(
-            status_counts.get("opportunity_observed_zero", 0)
-        ),
-        n_opportunity_observed_positive=int(
-            status_counts.get("opportunity_observed_positive", 0)
-        ),
-    )
-
-
-def add_context_columns(
-    data: pd.DataFrame,
-    *,
-    mutation_col: str = "Mut",
-) -> pd.DataFrame:
-    """Return a copy with parsed central and flanking context columns."""
-
-    if mutation_col not in data.columns:
-        raise ValueError(f"Missing mutation column: {mutation_col!r}")
-    labels = pd.unique(data[mutation_col])
-    if pd.isna(labels).any():
-        raise ValueError(f"{mutation_col!r} must not contain missing labels")
-    parsed = {label: parse_context_mutation(str(label)) for label in labels}
-    result = data.copy()
-    result["Left"] = result[mutation_col].map(
-        {label: item.left for label, item in parsed.items()}
-    )
-    result["Reference"] = result[mutation_col].map(
-        {label: item.reference for label, item in parsed.items()}
-    )
-    result["Alternate"] = result[mutation_col].map(
-        {label: item.alternate for label, item in parsed.items()}
-    )
-    result["Right"] = result[mutation_col].map(
-        {label: item.right for label, item in parsed.items()}
-    )
-    result["CentralSubstitution"] = result[mutation_col].map(
-        {label: item.central_substitution for label, item in parsed.items()}
-    )
-    result["FlankingContext"] = result[mutation_col].map(
-        {label: item.flanking_context for label, item in parsed.items()}
-    )
-    result["ReferenceTrinucleotide"] = result[mutation_col].map(
-        {label: item.reference_trinucleotide for label, item in parsed.items()}
-    )
-    return result
-
-
-def calculate_within_substitution_shares(
-    data: pd.DataFrame,
-    *,
-    value_col: str = "MutSpec",
-    output_col: str = "WithinSubstitutionShare",
-    total_col: str = "CentralWeight192",
-    zero_total: str = "nan",
-    species_col: str = "Species",
-    gene_col: str = "Gene",
-    mutation_col: str = "Mut",
-) -> pd.DataFrame:
-    """Calculate context shares conditional on each central substitution.
-
-    ``CentralWeight192`` is the sum of 16 components *within the normalized
-    192-component spectrum*.  It is deliberately not named ``MutSpec12``:
-    aggregation after context-specific opportunity correction is not generally
-    equal to a separately derived 12-component spectrum.
-
-    For a species/gene/substitution whose 16 components sum to zero, the share
-    is undefined.  ``zero_total='nan'`` preserves those rows as missing,
-    ``'drop'`` removes them, and ``'raise'`` stops immediately.  No pseudocount
-    is added.
-    """
-
-    if zero_total not in {"nan", "drop", "raise"}:
-        raise ValueError("zero_total must be 'nan', 'drop', or 'raise'")
-    required = {species_col, gene_col, mutation_col, value_col}
-    missing = required.difference(data.columns)
-    if missing:
-        raise ValueError(f"Missing required columns: {sorted(missing)}")
-
-    result = add_context_columns(data, mutation_col=mutation_col)
-    values = pd.to_numeric(result[value_col], errors="coerce")
-    if values.isna().any() or not np.isfinite(values).all():
-        raise ValueError(f"{value_col} must be numeric, complete, and finite")
-    if values.lt(0).any():
-        raise ValueError(f"{value_col} must be non-negative")
-    result[value_col] = values
-    group_columns = [species_col, gene_col, "CentralSubstitution"]
-    result[total_col] = result.groupby(
-        group_columns, observed=True, sort=False
-    )[value_col].transform("sum")
-    zero = result[total_col].eq(0)
-    if zero.any() and zero_total == "raise":
-        examples = result.loc[zero, group_columns].drop_duplicates().head(5)
-        raise ValueError(
-            "Within-substitution shares are undefined for zero-total groups; "
-            f"examples: {examples.to_dict('records')}"
-        )
-    result[output_col] = result[value_col] / result[total_col].where(~zero)
-    if zero_total == "drop":
-        result = result.loc[~zero].copy()
-    return result
 
 
 def summarize_context_components(
@@ -721,25 +472,91 @@ def summarize_context_components(
     alpha = (1 - confidence) / 2
     records: list[dict[str, object]] = []
     if require_complete_profiles:
-        (
-            species,
-            species_classes,
-            joint_estimate,
-            joint_bootstrap,
-        ) = _bootstrap_matched_profile_estimate(
-            prepared,
-            genes=ordered_genes,
-            contexts=selected_contexts,
-            value_col=value_col,
-            estimator=estimate_function,
-            weighting=weighting,
-            n_boot=n_boot,
-            rng=rng,
-            species_col=species_col,
-            class_col=class_col,
-            gene_col=gene_col,
-            mutation_col=mutation_col,
+        species = tuple(sorted(pd.unique(prepared[species_col]), key=str))
+        if not species:
+            raise ValueError("Cannot bootstrap an empty matched species cohort")
+
+        species_class_rows = prepared[[species_col, class_col]].drop_duplicates()
+        ambiguity = species_class_rows.groupby(species_col, observed=True)[
+            class_col
+        ].nunique()
+        if ambiguity.gt(1).any():
+            examples = list(ambiguity[ambiguity.gt(1)].index[:3])
+            raise ValueError(
+                f"Species map to multiple {class_col} values; examples: {examples}"
+            )
+        class_labels = (
+            species_class_rows.drop_duplicates(species_col)
+            .set_index(species_col)
+            .reindex(species)[class_col]
         )
+        if class_labels.isna().any():
+            raise ValueError("Every matched species must have a class label")
+        species_classes = class_labels.to_numpy()
+
+        cube = np.empty(
+            (len(species), len(ordered_genes), len(selected_contexts)),
+            dtype=float,
+        )
+        for gene_index, gene in enumerate(ordered_genes):
+            matrix = (
+                prepared.loc[prepared[gene_col].eq(gene)]
+                .pivot(index=species_col, columns=mutation_col, values=value_col)
+                .reindex(index=species, columns=selected_contexts)
+            )
+            if matrix.isna().any().any():
+                raise ValueError(
+                    "Joint profile bootstrap requires every matched "
+                    f"species/gene/context row; incomplete gene={gene!r}"
+                )
+            cube[:, gene_index, :] = matrix.to_numpy(dtype=float)
+
+        joint_bootstrap = np.empty(
+            (n_boot, len(ordered_genes), len(selected_contexts)), dtype=float
+        )
+        # Draw in batches to limit memory use while resampling complete species profiles.
+        chunk_size = 50
+        if weighting == "species":
+            joint_estimate = estimate_function(cube, axis=0)
+            for start in range(0, n_boot, chunk_size):
+                stop = min(start + chunk_size, n_boot)
+                draws = rng.integers(
+                    0, len(species), size=(stop - start, len(species))
+                )
+                joint_bootstrap[start:stop] = estimate_function(cube[draws], axis=1)
+        else:
+            class_indices = [
+                np.flatnonzero(species_classes == item)
+                for item in sorted(pd.unique(species_classes), key=str)
+            ]
+            joint_estimate = np.mean(
+                [estimate_function(cube[index], axis=0) for index in class_indices],
+                axis=0,
+            )
+            for start in range(0, n_boot, chunk_size):
+                stop = min(start + chunk_size, n_boot)
+                class_bootstrap = []
+                for index in class_indices:
+                    draws = rng.integers(
+                        0, len(index), size=(stop - start, len(index))
+                    )
+                    class_bootstrap.append(estimate_function(cube[index][draws], axis=1))
+                joint_bootstrap[start:stop] = np.mean(class_bootstrap, axis=0)
+
+        if (
+            estimate_function is np.mean
+            and len(selected_contexts) == 192
+            and set(selected_contexts) == set(CONTEXT192_ORDER)
+        ):
+            if not np.allclose(joint_estimate.sum(axis=1), 1.0, rtol=0, atol=1e-8):
+                raise ValueError("Mean matched profile estimates must sum to one")
+            if not np.allclose(
+                joint_bootstrap.sum(axis=2), 1.0, rtol=0, atol=1e-8
+            ):
+                raise ValueError(
+                    "Every mean matched-profile bootstrap replicate must sum to one"
+                )
+
         joint_low = np.quantile(joint_bootstrap, alpha, axis=0)
         joint_high = np.quantile(joint_bootstrap, 1 - alpha, axis=0)
         n_classes = int(pd.Series(species_classes).nunique())
@@ -822,242 +639,6 @@ def summarize_context_components(
     return pd.DataFrame.from_records(records)
 
 
-def plot_context192_bar_spectra(
-    summary: pd.DataFrame,
-    *,
-    genes: Sequence[str],
-    gene_labels: Mapping[str, str] | None = None,
-    context_order: Sequence[str] = PAIRED_CONTEXT192_ORDER,
-    gene_col: str = "Gene",
-    mutation_col: str = "Mut",
-    estimate_col: str = "estimate",
-    ci_low_col: str | None = "ci_low",
-    ci_high_col: str | None = "ci_high",
-    n_species_col: str | None = "n_species",
-    title: str = "Matched 192-component mutation spectra",
-    ylabel: str = "Mean normalized 192-component weight",
-    figsize: tuple[float, float] | None = None,
-    ticksize: float = 5.5,
-    titlesize: float = 16,
-    fontname: str = "DejaVu Sans Mono",
-    group_gap: float = 1.5,
-) -> tuple[Figure, np.ndarray]:
-    """Plot reference-style 192-component bars for one or more genes.
-
-    This reproduces the visual grammar of PyMutSpec's ``plot_mutspec192``:
-    strand-complementary substitutions are adjacent, each substitution forms
-    a 16-context color block, paired blocks share a color, and mirrored blocks
-    use reverse-complement-aligned context ordering.  Unlike the legacy helper,
-    this function consumes an explicit summary table and can draw its stored
-    species-bootstrap confidence intervals without importing PyMutSpec.
-
-    ``summary`` must contain exactly one row for every selected gene/context.
-    It is expected to come from :func:`summarize_context_components`; the
-    function never reorients mutation labels or recalculates the cohort.
-    """
-
-    ordered_genes = tuple(genes)
-    if not ordered_genes or len(set(ordered_genes)) != len(ordered_genes):
-        raise ValueError("genes must contain at least one unique entry")
-    ordered_contexts = _normalise_context_order(context_order)
-    if tuple(
-        parse_context_mutation(context).central_substitution
-        for context in ordered_contexts[::16]
-    ) != PAIRED_SBS12_ORDER:
-        raise ValueError(
-            "context_order must contain 16 consecutive contexts for each "
-            "substitution in PAIRED_SBS12_ORDER"
-        )
-
-    required = {gene_col, mutation_col, estimate_col}
-    use_intervals = ci_low_col is not None or ci_high_col is not None
-    if use_intervals:
-        if ci_low_col is None or ci_high_col is None:
-            raise ValueError(
-                "ci_low_col and ci_high_col must both be supplied or both be None"
-            )
-        required.update((ci_low_col, ci_high_col))
-    missing = required.difference(summary.columns)
-    if missing:
-        raise ValueError(f"Missing plotting columns: {sorted(missing)}")
-
-    plot_data = summary.loc[summary[gene_col].isin(ordered_genes)].copy()
-    observed_genes = set(plot_data[gene_col])
-    if observed_genes != set(ordered_genes):
-        absent = sorted(set(ordered_genes) - observed_genes, key=str)
-        raise ValueError(f"Summary is missing genes: {absent}")
-    if plot_data.duplicated([gene_col, mutation_col]).any():
-        raise ValueError("Summary contains duplicate Gene/Mut rows")
-
-    expected_context_set = set(ordered_contexts)
-    contexts_by_gene = plot_data.groupby(gene_col, observed=True)[
-        mutation_col
-    ].agg(set)
-    invalid_genes = [
-        gene
-        for gene in ordered_genes
-        if contexts_by_gene.get(gene, set()) != expected_context_set
-    ]
-    if invalid_genes:
-        raise ValueError(
-            "Every plotted gene must contain exactly 192 contexts; invalid "
-            f"genes: {invalid_genes}"
-        )
-
-    numeric_columns = [estimate_col]
-    if use_intervals:
-        numeric_columns.extend((ci_low_col, ci_high_col))
-    for column in numeric_columns:
-        plot_data[column] = pd.to_numeric(plot_data[column], errors="coerce")
-        if plot_data[column].isna().any() or not np.isfinite(
-            plot_data[column]
-        ).all():
-            raise ValueError(f"{column} must be numeric, complete, and finite")
-    if plot_data[estimate_col].lt(0).any():
-        raise ValueError(f"{estimate_col} must be non-negative")
-    if use_intervals:
-        if (
-            plot_data[ci_low_col].gt(plot_data[estimate_col]).any()
-            or plot_data[ci_high_col].lt(plot_data[estimate_col]).any()
-        ):
-            raise ValueError("Confidence intervals must contain their estimates")
-
-    positions: list[float] = []
-    group_centers: list[float] = []
-    group_ranges: list[tuple[float, float]] = []
-    for group_index in range(len(PAIRED_SBS12_ORDER)):
-        start = group_index * (16 + group_gap)
-        group_positions = start + np.arange(16, dtype=float)
-        positions.extend(group_positions.tolist())
-        group_centers.append(float(group_positions.mean()))
-        group_ranges.append(
-            (float(group_positions[0] - 0.4), float(group_positions[-1] + 0.4))
-        )
-    x = np.asarray(positions, dtype=float)
-
-    upper_column = ci_high_col if use_intervals else estimate_col
-    shared_ymax = float(plot_data[upper_column].max())
-    if shared_ymax <= 0:
-        shared_ymax = 1.0
-    shared_ymax *= 1.15
-
-    n_genes = len(ordered_genes)
-    if figsize is None:
-        figsize = (24, 3.2 * n_genes + 2.2)
-    fig, axes = plt.subplots(
-        n_genes,
-        1,
-        figsize=figsize,
-        sharex=True,
-        sharey=True,
-        squeeze=False,
-        constrained_layout=True,
-    )
-    flat_axes = axes.ravel()
-    labels = dict(gene_labels or {})
-    bar_colors = [
-        SBS12_COLOR_MAPPING[
-            parse_context_mutation(context).central_substitution
-        ]
-        for context in ordered_contexts
-    ]
-
-    for axis_index, (axis, gene) in enumerate(zip(flat_axes, ordered_genes)):
-        gene_data = (
-            plot_data.loc[plot_data[gene_col].eq(gene)]
-            .set_index(mutation_col)
-            .loc[list(ordered_contexts)]
-        )
-        estimates = gene_data[estimate_col].to_numpy(dtype=float)
-        yerr = None
-        if use_intervals:
-            yerr = np.vstack(
-                (
-                    estimates - gene_data[ci_low_col].to_numpy(dtype=float),
-                    gene_data[ci_high_col].to_numpy(dtype=float) - estimates,
-                )
-            )
-        axis.bar(
-            x,
-            estimates,
-            width=0.72,
-            color=bar_colors,
-            alpha=0.9,
-            yerr=yerr,
-            error_kw={
-                "ecolor": "#3F3F46",
-                "elinewidth": 0.8,
-                "capsize": 1.2,
-                "capthick": 0.8,
-                "alpha": 0.85,
-            },
-            zorder=3,
-        )
-        axis.set_ylim(0, shared_ymax)
-        axis.set_xlim(x[0] - 0.8, x[-1] + 0.8)
-        axis.grid(False, axis="x")
-        axis.grid(axis="y", alpha=0.55, linewidth=0.55, zorder=0)
-        axis.set_axisbelow(True)
-        axis.set_ylabel(ylabel)
-
-        panel_label = labels.get(gene, str(gene))
-        if n_species_col is not None and n_species_col in gene_data.columns:
-            sample_sizes = pd.unique(gene_data[n_species_col].dropna())
-            if len(sample_sizes) == 1:
-                panel_label += f" (N = {int(sample_sizes[0])})"
-        axis.set_title(panel_label, fontsize=12, fontweight="bold", loc="left")
-
-        axis_transform = axis.get_xaxis_transform()
-        for group_index, substitution in enumerate(PAIRED_SBS12_ORDER):
-            start, stop = group_ranges[group_index]
-            color = SBS12_COLOR_MAPPING[substitution]
-            axis.plot(
-                (start, stop),
-                (1.015, 1.015),
-                color=color,
-                linewidth=4.2,
-                solid_capstyle="butt",
-                transform=axis_transform,
-                clip_on=False,
-            )
-            text_color = "#6B7280" if color == "silver" else color
-            axis.text(
-                group_centers[group_index],
-                1.025,
-                substitution,
-                color=text_color,
-                fontsize=8,
-                fontweight="bold",
-                ha="center",
-                va="bottom",
-                transform=axis_transform,
-                clip_on=False,
-            )
-            if group_index < len(PAIRED_SBS12_ORDER) - 1:
-                boundary = (stop + group_ranges[group_index + 1][0]) / 2
-                axis.axvline(
-                    boundary,
-                    color="#D1D5DB",
-                    linewidth=0.6,
-                    zorder=1,
-                )
-
-        if axis_index < n_genes - 1:
-            axis.tick_params(axis="x", labelbottom=False, bottom=False)
-
-    flat_axes[-1].set_xticks(x)
-    flat_axes[-1].set_xticklabels(
-        ordered_contexts,
-        rotation=90,
-        fontsize=ticksize,
-        fontname=fontname,
-    )
-    flat_axes[-1].set_xlabel("Context mutation (heavy-strand orientation)")
-    fig.suptitle(title, fontsize=titlesize, fontweight="bold")
-    fig.align_ylabels(flat_axes)
-    return fig, flat_axes
-
-
 def summarize_context_tsss_slopes(
     data: pd.DataFrame,
     gene_metadata: pd.DataFrame,
@@ -1131,13 +712,32 @@ def summarize_context_tsss_slopes(
     if prepared.empty:
         raise ValueError("No rows remain for the selected contexts")
 
-    metadata = _validate_gene_metadata(
-        gene_metadata,
-        ordered_genes,
-        gene_col=gene_col,
-        tsss_col=tsss_col,
-        label_col=label_col,
-    )
+    # Validate the fixed gene positions before estimating slopes.
+    required = {gene_col, tsss_col}
+    if label_col is not None:
+        required.add(label_col)
+    missing = required.difference(gene_metadata.columns)
+    if missing:
+        raise ValueError(f"gene_metadata is missing columns: {sorted(missing)}")
+    columns = [gene_col, tsss_col]
+    if label_col is not None:
+        columns.append(label_col)
+    metadata = gene_metadata.loc[
+        gene_metadata[gene_col].isin(ordered_genes), columns
+    ].copy()
+    if metadata[gene_col].duplicated().any():
+        raise ValueError("gene_metadata must contain one row per gene")
+    if set(metadata[gene_col]) != set(ordered_genes):
+        absent = sorted(set(ordered_genes) - set(metadata[gene_col]), key=str)
+        raise ValueError(f"gene_metadata is missing genes: {absent}")
+    metadata[tsss_col] = pd.to_numeric(metadata[tsss_col], errors="coerce")
+    if metadata[tsss_col].isna().any() or not np.isfinite(metadata[tsss_col]).all():
+        raise ValueError(f"{tsss_col} values must be numeric, complete, and finite")
+    if metadata[tsss_col].duplicated().any():
+        raise ValueError(f"{tsss_col} values must be unique across genes")
+    if label_col is not None and metadata[label_col].isna().any():
+        raise ValueError(f"{label_col} values must be complete")
+    metadata = metadata.sort_values(tsss_col).reset_index(drop=True)
     slope_genes = tuple(metadata[gene_col])
     x = metadata[tsss_col].to_numpy(dtype=float)
     centered_x = x - x.mean()
@@ -1228,9 +828,19 @@ def summarize_context_tsss_slopes(
         raise ValueError(
             "No selected context has enough species with values for every gene"
         )
-    result["fdr_bh_q"] = _benjamini_hochberg(
-        result["bootstrap_p_two_sided"].to_numpy(dtype=float)
-    )
+    # Benjamini-Hochberg adjustment across the selected contexts.
+    p_values = result["bootstrap_p_two_sided"].to_numpy(dtype=float)
+    if p_values.ndim != 1 or not np.isfinite(p_values).all():
+        raise ValueError("p-values must be a finite one-dimensional array")
+    if ((p_values < 0) | (p_values > 1)).any():
+        raise ValueError("p-values must lie between zero and one")
+    order = np.argsort(p_values)
+    ranked = p_values[order]
+    adjusted = ranked * len(ranked) / np.arange(1, len(ranked) + 1)
+    adjusted = np.minimum.accumulate(adjusted[::-1])[::-1]
+    q_values = np.empty_like(adjusted)
+    q_values[order] = np.clip(adjusted, 0, 1)
+    result["fdr_bh_q"] = q_values
     return result
 
 
@@ -1374,117 +984,6 @@ def _validate_bootstrap_options(
         raise ValueError("n_boot must be at least one")
 
 
-def _bootstrap_matched_profile_estimate(
-    data: pd.DataFrame,
-    *,
-    genes: Sequence[str],
-    contexts: Sequence[str],
-    value_col: str,
-    estimator,
-    weighting: str,
-    n_boot: int,
-    rng: np.random.Generator,
-    species_col: str,
-    class_col: str,
-    gene_col: str,
-    mutation_col: str,
-    chunk_size: int = 50,
-) -> tuple[tuple[object, ...], np.ndarray, np.ndarray, np.ndarray]:
-    """Bootstrap matched species as joint gene-by-context profiles.
-
-    The same sampled species indices are applied to every gene and context in
-    one replicate.  The returned bootstrap array has shape
-    ``(n_boot, n_genes, n_contexts)``.
-    """
-
-    ordered_genes = tuple(genes)
-    ordered_contexts = tuple(contexts)
-    species = tuple(sorted(pd.unique(data[species_col]), key=str))
-    if not species:
-        raise ValueError("Cannot bootstrap an empty matched species cohort")
-
-    species_class_rows = data[[species_col, class_col]].drop_duplicates()
-    ambiguity = species_class_rows.groupby(species_col, observed=True)[
-        class_col
-    ].nunique()
-    if ambiguity.gt(1).any():
-        examples = list(ambiguity[ambiguity.gt(1)].index[:3])
-        raise ValueError(
-            f"Species map to multiple {class_col} values; examples: {examples}"
-        )
-    species_classes = (
-        species_class_rows.drop_duplicates(species_col)
-        .set_index(species_col)
-        .reindex(species)[class_col]
-    )
-    if species_classes.isna().any():
-        raise ValueError("Every matched species must have a class label")
-    class_values = species_classes.to_numpy()
-
-    cube = np.empty(
-        (len(species), len(ordered_genes), len(ordered_contexts)),
-        dtype=float,
-    )
-    for gene_index, gene in enumerate(ordered_genes):
-        matrix = (
-            data.loc[data[gene_col].eq(gene)]
-            .pivot(index=species_col, columns=mutation_col, values=value_col)
-            .reindex(index=species, columns=ordered_contexts)
-        )
-        if matrix.isna().any().any():
-            raise ValueError(
-                "Joint profile bootstrap requires every matched "
-                f"species/gene/context row; incomplete gene={gene!r}"
-            )
-        cube[:, gene_index, :] = matrix.to_numpy(dtype=float)
-
-    bootstrap = np.empty(
-        (n_boot, len(ordered_genes), len(ordered_contexts)), dtype=float
-    )
-    if weighting == "species":
-        estimate = estimator(cube, axis=0)
-        for start in range(0, n_boot, chunk_size):
-            stop = min(start + chunk_size, n_boot)
-            draws = rng.integers(
-                0, len(species), size=(stop - start, len(species))
-            )
-            bootstrap[start:stop] = estimator(cube[draws], axis=1)
-    else:
-        class_indices = [
-            np.flatnonzero(class_values == item)
-            for item in sorted(pd.unique(class_values), key=str)
-        ]
-        estimate = np.mean(
-            [estimator(cube[index], axis=0) for index in class_indices],
-            axis=0,
-        )
-        for start in range(0, n_boot, chunk_size):
-            stop = min(start + chunk_size, n_boot)
-            class_bootstrap = []
-            for index in class_indices:
-                draws = rng.integers(
-                    0, len(index), size=(stop - start, len(index))
-                )
-                class_bootstrap.append(estimator(cube[index][draws], axis=1))
-            bootstrap[start:stop] = np.mean(class_bootstrap, axis=0)
-
-    if (
-        estimator is np.mean
-        and len(ordered_contexts) == 192
-        and set(ordered_contexts) == set(CONTEXT192_ORDER)
-    ):
-        if not np.allclose(estimate.sum(axis=1), 1.0, rtol=0, atol=1e-8):
-            raise ValueError("Mean matched profile estimates must sum to one")
-        if not np.allclose(
-            bootstrap.sum(axis=2), 1.0, rtol=0, atol=1e-8
-        ):
-            raise ValueError(
-                "Every mean matched-profile bootstrap replicate must sum to one"
-            )
-
-    return species, class_values, np.asarray(estimate), bootstrap
-
-
 def _bootstrap_group_estimate(
     values: np.ndarray,
     classes: np.ndarray,
@@ -1533,41 +1032,6 @@ def _bootstrap_group_estimate(
     return estimate, bootstrap
 
 
-def _validate_gene_metadata(
-    gene_metadata: pd.DataFrame,
-    genes: Sequence[str],
-    *,
-    gene_col: str,
-    tsss_col: str,
-    label_col: str | None,
-) -> pd.DataFrame:
-    required = {gene_col, tsss_col}
-    if label_col is not None:
-        required.add(label_col)
-    missing = required.difference(gene_metadata.columns)
-    if missing:
-        raise ValueError(f"gene_metadata is missing columns: {sorted(missing)}")
-    columns = [gene_col, tsss_col]
-    if label_col is not None:
-        columns.append(label_col)
-    metadata = gene_metadata.loc[
-        gene_metadata[gene_col].isin(genes), columns
-    ].copy()
-    if metadata[gene_col].duplicated().any():
-        raise ValueError("gene_metadata must contain one row per gene")
-    if set(metadata[gene_col]) != set(genes):
-        absent = sorted(set(genes) - set(metadata[gene_col]), key=str)
-        raise ValueError(f"gene_metadata is missing genes: {absent}")
-    metadata[tsss_col] = pd.to_numeric(metadata[tsss_col], errors="coerce")
-    if metadata[tsss_col].isna().any() or not np.isfinite(metadata[tsss_col]).all():
-        raise ValueError(f"{tsss_col} values must be numeric, complete, and finite")
-    if metadata[tsss_col].duplicated().any():
-        raise ValueError(f"{tsss_col} values must be unique across genes")
-    if label_col is not None and metadata[label_col].isna().any():
-        raise ValueError(f"{label_col} values must be complete")
-    return metadata.sort_values(tsss_col).reset_index(drop=True)
-
-
 def _as_rng(
     random_state: int | np.random.Generator,
 ) -> np.random.Generator:
@@ -1576,39 +1040,18 @@ def _as_rng(
     return np.random.default_rng(random_state)
 
 
-def _benjamini_hochberg(p_values: np.ndarray) -> np.ndarray:
-    p_values = np.asarray(p_values, dtype=float)
-    if p_values.ndim != 1 or not np.isfinite(p_values).all():
-        raise ValueError("p-values must be a finite one-dimensional array")
-    if ((p_values < 0) | (p_values > 1)).any():
-        raise ValueError("p-values must lie between zero and one")
-    order = np.argsort(p_values)
-    ranked = p_values[order]
-    adjusted = ranked * len(ranked) / np.arange(1, len(ranked) + 1)
-    adjusted = np.minimum.accumulate(adjusted[::-1])[::-1]
-    result = np.empty_like(adjusted)
-    result[order] = np.clip(adjusted, 0, 1)
-    return result
-
-
 __all__ = [
     "BASE_ORDER",
     "CONTEXT192_ORDER",
     "PAIRED_CONTEXT192_ORDER",
     "PAIRED_SBS12_ORDER",
     "SBS12_COLOR_MAPPING",
-    "Context192ProfileInfo",
     "ContextMutation",
     "QC_STATUS_ORDER",
     "SBS12_ORDER",
-    "add_context_columns",
     "annotate_context_qc",
-    "calculate_within_substitution_shares",
-    "orient_contexts_to_heavy_strand",
     "parse_context_mutation",
-    "plot_context192_bar_spectra",
     "reverse_complement_context",
-    "select_common_species_192",
     "summarize_context_components",
     "summarize_context_tsss_slopes",
     "validate_matched_context192",

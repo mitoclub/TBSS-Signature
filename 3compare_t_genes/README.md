@@ -2,10 +2,9 @@
 
 ## Purpose
 
-This analysis compares context-free 12-component mutation spectra across two to
-five mitochondrial genes while holding the species cohort constant. The current
-project scope is `Mammalia`. The notebook example uses `CO1` and `Cytb`, the
-available requested pair with the largest matched mammalian cohort: 104 species.
+This analysis compares context-free 12-component mutation spectra across
+mitochondrial genes in a matched mammalian cohort. The notebook example uses
+`CO1` and `Cytb`, with 104 species common to both genes.
 
 ## Inputs
 
@@ -24,7 +23,7 @@ every matched profile, and then draws:
 
 - the complete 12-component spectrum comparison;
 - within-species differences of all 12 components **without the 100%
-  normalization**;
+  normalization** for a two-gene selection;
 - detailed paired comparisons for `C>T` and `G>A`; and
 - paired boxplots for the within-profile ratios `C>T/G>A` and `A>G/T>C`.
 
@@ -75,8 +74,9 @@ an inequality rather than `p = 0`.
 Means and uncertainty intervals are calculated by resampling whole species, so
 the matched relationship between genes and mutation components is preserved.
 
-To analyse another combination, change `GENES` in `CompareTGenes.ipynb` to any
-two to five available genes. The list is passed through `canonical_order` from
+To analyse another combination, change `GENES` in `CompareTGenes.ipynb` to a
+selection of two or more available genes (`CO1`, `CO3`, `Cytb`, `ND2`). The
+list is passed through `canonical_order` from
 [`../mtdna.py`](../mtdna.py), so the genes are always plotted and tested in
 canonical rCRS order and an unknown gene key raises immediately. The notebook
 will regenerate filenames from that selection. `CLASS_FILTER` remains fixed to `"Mammalia"` for the current project.
@@ -90,10 +90,10 @@ will regenerate filenames from that selection. `CLASS_FILTER` remains fixed to `
 `plot_within_species_differences` for paired 12-component differences between
 exactly two genes, with a configurable `value_col`, an optional zoom panel, and
 per-substitution paired Wilcoxon tests in its result. It also provides
-`calculate_mutation_ratios`, `plot_mutation_ratio_comparison`,
-`plot_tsss_ratio_gradient`, and
-`summarize_tsss_ratio_slopes` for ratios calculated separately within each
-species/gene profile. The default ratios are `C>T/G>A` and `A>G/T>C`; a zero
+`calculate_mutation_ratios` and `plot_mutation_ratio_comparison` for ratios
+calculated separately within each species/gene profile. The stage-4 notebook
+uses the same ratio calculation and estimates the per-species slopes. The
+defaults are `C>T/G>A` and `A>G/T>C`. A zero
 denominator raises an error and no pseudocount is added silently.
 
 Both paired boxplot functions accept `pairwise_alternative`. Its compatibility

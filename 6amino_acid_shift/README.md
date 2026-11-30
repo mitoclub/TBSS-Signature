@@ -7,10 +7,8 @@ mitochondrial protein-coding genes in Major Arc order:
 
 `COX1 → COX2 → ATP8 → ATP6 → COX3 → ND3 → ND4L → ND4 → ND5 → CytB`.
 
-This gene list and its order are not written here: they come from
-`MAJOR_ARC_HEAVY_STRAND` in [`../mtdna.py`](../mtdna.py), the canonical rCRS
-gene table shared by every stage. Display names and gene colours come from the
-same module.
+The analysis takes this order, the display names, and the gene colours from
+the shared rCRS gene table in [`../mtdna.py`](../mtdna.py).
 
 The ratios are:
 
@@ -178,13 +176,17 @@ matrices exist as in-memory DataFrames inside `AminoAcidShift.ipynb`.
 
 ## Execution and verification
 
-Refresh extraction and QC after changing the cached archives:
+Run `AminoAcidShift.ipynb` from the repository root or stage directory to
+reproduce the analyses and figures using the tracked QC table. For a full
+rebuild, place the 20 FASTA archives from the manifest in `data/midori/` and
+run this command from the repository root.
 
 ```bash
 python 6amino_acid_shift/run_analysis.py
 ```
 
-Run `AminoAcidShift.ipynb` from the repository root or stage directory, then:
+With the cached archives available and the notebook executed, run the
+verifier to check the archive checksums, QC table, ratios, and figures.
 
 ```bash
 python 6amino_acid_shift/verify_midori.py

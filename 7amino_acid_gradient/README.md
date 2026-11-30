@@ -33,10 +33,11 @@ no rerun of stages 1-5.
 The only input is the tracked stage-6 QC table
 `../6amino_acid_shift/data/derived_midori/midori_gene_sequences.csv.gz`, with
 `midori_file_manifest.csv` next to it for provenance (MIDORI2
-`GenBank272_2026-06-07`; archive URLs and SHA-256 hashes). No FASTA archive is
-read and nothing is downloaded. If the table is missing, the notebook rebuilds
-it only through the stage-6 backend (`run_midori_analysis`) and only from a
-local MIDORI2 cache. Without a cache, it stops and names the missing file.
+`GenBank272_2026-06-07`; archive URLs and SHA-256 hashes). A fresh checkout
+can run directly from the tracked table. If the table is missing, the notebook
+attempts to rebuild it from local archives using the stage-6 backend. See the
+[stage-6 instructions](../6amino_acid_shift/README.md#execution-and-verification)
+for the archive layout.
 
 The current input holds 1,932 mammalian taxa × 10 genes = 19,320 records.
 `TaxID`, read as a string, identifies a taxon. `Species` and the MIDORI organism

@@ -1,6 +1,6 @@
 """Run the whole COSMIC signature substage on any platform.
 
-    python run_all.py
+    python run_all.py [--force]
 
 Steps, in order:
 
@@ -16,6 +16,7 @@ install the R packages once with ``Rscript install_r_dependencies.R``.
 
 from __future__ import annotations
 
+import argparse
 from pathlib import Path
 import shutil
 import subprocess
@@ -25,30 +26,34 @@ HERE = Path(__file__).resolve().parent
 STEPS = ("1_run_sigprofiler.py", "2_run_msigact.py")
 
 
-def main() -> int:
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Run both COSMIC signature assignments.")
+    parser.add_argument(
+        "--force", action="store_true", help="Recompute the published mSigAct results."
+    )
+    args = parser.parse_args()
+
     if shutil.which("Rscript") is None:
         print(
             "Rscript was not found on PATH. Install R, then run "
             "`Rscript install_r_dependencies.R` before this script.",
             file=sys.stderr,
         )
-        return 1
+        sys.exit(1)
 
     for step in STEPS:
         script = HERE / step
         if not script.is_file():
             print(f"Missing step script: {script}", file=sys.stderr)
-            return 1
+            sys.exit(1)
         print(f"\n=== {step} ===", flush=True)
-        result = subprocess.run([sys.executable, str(script)], cwd=HERE)
+        command = [sys.executable, str(script)]
+        if args.force and step == "2_run_msigact.py":
+            command.append("--force")
+        result = subprocess.run(command, cwd=HERE)
         if result.returncode != 0:
             print(f"{step} failed with exit code {result.returncode}", file=sys.stderr)
-            return result.returncode
+            sys.exit(result.returncode)
 
     print("\nSignature substage finished. Results are in results/.")
     print("Open SignatureAnalysis.ipynb for the report and figures.")
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

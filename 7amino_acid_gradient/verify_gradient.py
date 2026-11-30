@@ -258,26 +258,6 @@ def check_real_input() -> tuple[pd.DataFrame, dict[str, int]]:
 
 
 # --------------------------------------------------------- notebook code
-def notebook_cell(notebook: dict, marker: str) -> str:
-    sources = [
-        "".join(cell["source"])
-        for cell in notebook["cells"]
-        if cell["cell_type"] == "code" and marker in "".join(cell["source"])
-    ]
-    assert len(sources) == 1, f"expected one notebook cell with {marker!r}"
-    return sources[0]
-
-
-def notebook_functions(notebook: dict) -> dict[str, object]:
-    """Execute the notebook cells that only define functions."""
-
-    namespace: dict[str, object] = {"np": np, "pd": pd, "Counter": Counter}
-    namespace.update({name: getattr(gradient, name) for name in gradient.__all__})
-    for marker in ("def build_sequence_qc(", "def fit_all_models(", "def describe_coefficients("):
-        exec(compile(notebook_cell(notebook, marker), f"notebook:{marker}", "exec"), namespace)
-    return namespace
-
-
 def check_model_table(functions: dict[str, object], sequences: pd.DataFrame) -> None:
     """One row per planned model on a real subset; excluded records keep their rows."""
 
@@ -317,9 +297,10 @@ def check_model_table(functions: dict[str, object], sequences: pd.DataFrame) -> 
     assert len(broken_results) == len(results)
 
 
-def synthetic_models() -> pd.DataFrame:
-    """Four taxa with known coverage: 2 genes, all 10, none, and one zero slope."""
+def check_aggregation(functions: dict[str, object]) -> None:
+    """Denominators, equal taxon weights, and explicit gene coverage."""
 
+    # Four taxa with two genes, ten genes, no eligible slopes, and one zero slope.
     eligible = {
         "1": {"CO2": 3.0, "CO1": 1.0},
         "2": {gene: -1.0 for gene in GENES},
@@ -340,13 +321,7 @@ def synthetic_models() -> pd.DataFrame:
                     "fit_status": "not_estimable" if beta is None else "estimable",
                     "eligible_for_aggregation": beta is not None,
                 })
-    return pd.DataFrame(rows)
-
-
-def check_aggregation(functions: dict[str, object]) -> None:
-    """Denominators, equal taxon weights, and explicit gene coverage."""
-
-    models = synthetic_models()
+    models = pd.DataFrame(rows)
     taxa = functions["summarise_taxa"](models, GENES).set_index(["TaxID", "amino_acid"])
     one = taxa.loc[("1", "Asn")]
     assert one["n_genes_planned"] == 10 and one["n_genes_estimable"] == 2
@@ -394,16 +369,6 @@ def check_aggregation(functions: dict[str, object]) -> None:
 
 
 # ------------------------------------------------- saved notebook and figures
-def output_text(cell: dict) -> str:
-    parts = []
-    for output in cell.get("outputs", []):
-        if output["output_type"] == "stream":
-            parts.append("".join(output["text"]))
-        else:
-            parts.append("".join(output.get("data", {}).get("text/plain", "")))
-    return "\n".join(parts)
-
-
 def check_notebook(notebook: dict, facts: dict[str, int]) -> None:
     """Executed top to bottom in one fresh kernel, without errors, on the current input."""
 
@@ -411,12 +376,19 @@ def check_notebook(notebook: dict, facts: dict[str, int]) -> None:
     code_cells = [cell for cell in notebook["cells"] if cell["cell_type"] == "code"]
     counts = [cell.get("execution_count") for cell in code_cells]
     assert counts == list(range(1, len(code_cells) + 1)), "run every cell once, top to bottom"
+    output_texts = []
     for index, cell in enumerate(code_cells):
         compile("".join(cell["source"]), f"notebook-cell-{index}", "exec")
+        parts = []
         for output in cell.get("outputs", []):
             assert output["output_type"] != "error", f"error output in code cell {index}"
             assert output.get("name") != "stderr", f"stderr output in code cell {index}"
-    text = "\n".join(output_text(cell) for cell in code_cells)
+            if output["output_type"] == "stream":
+                parts.append("".join(output["text"]))
+            else:
+                parts.append("".join(output.get("data", {}).get("text/plain", "")))
+        output_texts.append("\n".join(parts))
+    text = "\n".join(output_texts)
     genes, categories = len(GENES), len(CATEGORIES)
     expected = [
         f"Input: {facts['n_taxa']:,} taxa × {genes} genes = {facts['n_records']:,} records",
@@ -468,7 +440,14 @@ def main() -> None:
     sequences, facts = check_real_input()
 
     notebook = json.loads(NOTEBOOK.read_text(encoding="utf-8"))
-    functions = notebook_functions(notebook)
+    # Execute the notebook's definitions against small test inputs.
+    sources = ["".join(cell["source"]) for cell in notebook["cells"] if cell["cell_type"] == "code"]
+    functions: dict[str, object] = {"np": np, "pd": pd, "Counter": Counter}
+    functions.update({name: getattr(gradient, name) for name in gradient.__all__})
+    for marker in ("def build_sequence_qc(", "def fit_all_models(", "def describe_coefficients("):
+        matches = [source for source in sources if marker in source]
+        assert len(matches) == 1, f"expected one notebook cell with {marker!r}"
+        exec(compile(matches[0], f"notebook:{marker}", "exec"), functions)
     check_model_table(functions, sequences)
     check_aggregation(functions)
     check_notebook(notebook, facts)

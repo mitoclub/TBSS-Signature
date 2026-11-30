@@ -11,7 +11,7 @@ later stages read them but do not modify them.
 - `data/MutSpecVertebrates12.csv.gz` is the primary table of context-free,
   12-component mutation spectra used by stages 2--4.
 - `data/MutSpecVertebrates192.csv.gz` contains the context-dependent,
-  192-component spectra retained from the earlier workflow.
+  192-component spectra used by [stage 5](../5context192/README.md).
 - `data/obs_muts.csv`, `data/expected.csv`, and `data/exp_cxt_freqs.csv` contain
   supporting observed and expected mutation information.
 - `data/info.csv` contains supporting sample metadata.

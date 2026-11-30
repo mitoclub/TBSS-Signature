@@ -6,7 +6,7 @@ canonical mitochondrial order defined in ``mtdna.py``.  This script re-derives
 both properties from the source tables and compares them with the tables saved
 in each stage, so a silent change in cohort composition cannot pass unnoticed.
 
-Run it from the repository root or any stage directory::
+Run it from the repository root::
 
     python verify_cohorts.py
 
@@ -15,17 +15,14 @@ Stage 6 has its own contract check in ``6amino_acid_shift/verify_midori.py``.
 
 from __future__ import annotations
 
+from itertools import combinations
 from pathlib import Path
-import sys
 
 import pandas as pd
 
-_REPOSITORY_ROOT = Path(__file__).resolve().parent
-if str(_REPOSITORY_ROOT) not in sys.path:
-    sys.path.insert(0, str(_REPOSITORY_ROOT))
-
 from mtdna import CANONICAL_ORDER, canonical_order, gene_metadata_frame
 
+ROOT = Path(__file__).resolve().parent
 CLASS_FILTER = "Mammalia"
 SPECTRUM_12 = Path("1init_data/data/MutSpecVertebrates12.csv.gz")
 SPECTRUM_192 = Path("1init_data/data/MutSpecVertebrates192.csv.gz")
@@ -58,50 +55,62 @@ PROXY_TABLES = (
 )
 
 
-def _mammals(root: Path, source: Path) -> pd.DataFrame:
-    table = pd.read_csv(root / source)
-    return table.loc[table["Class"].eq(CLASS_FILTER)]
-
-
-def _intersection(mammals: pd.DataFrame, genes: tuple[str, ...]) -> set[str]:
-    sets = [
-        set(mammals.loc[mammals["Gene"].eq(gene), "Species"])
-        for gene in genes
-    ]
-    return set.intersection(*sets)
-
-
-def check_gene_order() -> None:
+if __name__ == "__main__":
+    # Check the gene order before using it to validate saved tables.
     assert canonical_order(reversed(CANONICAL_ORDER)) == CANONICAL_ORDER
     for genes in (("Cytb", "CO1"), ("Cytb", "CO3", "CO1"), ("ND2", "CO1")):
         assert canonical_order(genes) == canonical_order(sorted(genes)), genes
     print("Gene order: canonical rCRS order is stable for any input order.")
 
+    mammal_profiles = {}
+    species_by_gene = {}
+    for source in (SPECTRUM_12, SPECTRUM_192):
+        table = pd.read_csv(ROOT / source, usecols=["Class", "Gene", "Species"])
+        mammals = table.loc[table["Class"].eq(CLASS_FILTER)]
+        mammal_profiles[source] = mammals
+        species_by_gene[source] = mammals.groupby("Gene")["Species"].agg(set).to_dict()
 
-def check_stage_two(root: Path) -> None:
-    counts = pd.read_csv(root / "2species_intersection/data/species_intersection_counts.csv")
-    mammals = _mammals(root, SPECTRUM_12)
+    # Stage 2 saves both the size and the members of each inclusive intersection.
+    intersection_dir = ROOT / "2species_intersection/data"
+    counts = pd.read_csv(intersection_dir / "species_intersection_counts.csv")
+    members = pd.read_csv(intersection_dir / "species_intersection_members.csv")
+    genes_12 = sorted(species_by_gene[SPECTRUM_12])
+    expected_combinations = {
+        " + ".join(genes)
+        for size in range(2, min(4, len(genes_12)) + 1)
+        for genes in combinations(genes_12, size)
+    }
+    assert set(counts["genes"]) == expected_combinations
+    assert not counts["genes"].duplicated().any()
+    assert not members.duplicated(["genes", "species"]).any()
+    member_lists = members.groupby("genes")["species"].agg(set).to_dict()
+    assert member_lists.keys() <= expected_combinations
     for row in counts.itertuples(index=False):
         genes = tuple(part.strip() for part in row.genes.split("+"))
-        assert canonical_order(genes), genes
-        recomputed = len(_intersection(mammals, genes))
-        assert recomputed == row.n_common_species, (
-            f"{row.genes}: saved {row.n_common_species}, recomputed {recomputed}"
+        expected = set.intersection(
+            *(species_by_gene[SPECTRUM_12][gene] for gene in genes)
         )
-    print(f"Stage 2: all {len(counts)} saved intersections match the source table.")
+        assert len(expected) == row.n_common_species, (
+            f"{row.genes}: saved {row.n_common_species}, recomputed {len(expected)}"
+        )
+        assert member_lists.get(row.genes, set()) == expected, (
+            f"{row.genes}: saved members differ from the source intersection"
+        )
+    print(f"Stage 2: counts and members match all {len(counts)} source intersections.")
 
-
-def check_matched_cohorts(root: Path) -> None:
+    # Stages 3-5 save their cohort and use one spectrum per species and gene.
     for stage, (source, genes, cohort_file, components) in COHORTS.items():
         ordered = canonical_order(genes)
         assert ordered == genes, f"{stage} lists genes out of canonical order: {genes}"
-        mammals = _mammals(root, source)
-        expected = _intersection(mammals, ordered)
-        saved = set(pd.read_csv(root / cohort_file)["Species"])
+        expected = set.intersection(*(species_by_gene[source][gene] for gene in genes))
+        saved_species = pd.read_csv(ROOT / cohort_file)["Species"]
+        assert not saved_species.duplicated().any(), f"{stage}: duplicate saved species"
+        saved = set(saved_species)
         assert saved == expected, (
             f"{stage}: saved cohort differs from the exact all-gene intersection "
             f"(saved {len(saved)}, expected {len(expected)})"
         )
+        mammals = mammal_profiles[source]
         matched = mammals.loc[
             mammals["Species"].isin(saved) & mammals["Gene"].isin(ordered)
         ]
@@ -117,10 +126,9 @@ def check_matched_cohorts(root: Path) -> None:
             f"= exact intersection, {components} components per profile."
         )
 
-
-def check_positional_metadata(root: Path) -> None:
+    # The positional tables also include the published labels for stage 4.
     for table_path in PROXY_TABLES:
-        saved = pd.read_csv(root / table_path)
+        saved = pd.read_csv(ROOT / table_path)
         rebuilt = gene_metadata_frame(
             saved["Gene"], plot_label="plot_label" in saved.columns
         )
@@ -132,22 +140,4 @@ def check_positional_metadata(root: Path) -> None:
             rtol=1e-12,
         )
     print("Stages 4-5: saved DssH metadata matches mtdna.gene_metadata_frame.")
-
-
-def main() -> None:
-    here = Path.cwd().resolve()
-    root = next(
-        (path for path in (here, *here.parents) if (path / SPECTRUM_12).is_file()),
-        None,
-    )
-    if root is None:
-        raise FileNotFoundError("Run from the repository root or a stage directory")
-    check_gene_order()
-    check_stage_two(root)
-    check_matched_cohorts(root)
-    check_positional_metadata(root)
     print("Cohort verification passed.")
-
-
-if __name__ == "__main__":
-    main()

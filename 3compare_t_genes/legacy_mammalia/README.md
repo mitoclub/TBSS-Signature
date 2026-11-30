@@ -5,5 +5,5 @@ analysis scope was expanded from `Mammalia` to all vertebrate classes available
 in the input. These files are retained for provenance only and are not generated
 by the current notebook.
 
-Current pooled-vertebrate tables and figures are written to the parent
-analysis's `data/` and `figures/` directories.
+The [current mammalian analysis](../README.md) writes its tables and figures
+to the parent stage's `data/` and `figures/` directories.

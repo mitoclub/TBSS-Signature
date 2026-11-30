@@ -1,12 +1,11 @@
 """Canonical mitochondrial gene order, coordinates, and names for every stage.
 
-Mammalian mitochondrial gene order is conserved, so the project fixes one
-canonical order here and derives it nowhere else.  Every stage imports this
-module instead of repeating gene lists, display names, or rCRS coordinates:
+The project uses one canonical mitochondrial gene order, based on the
+human rCRS. Stages import the order, display names and coordinates as needed:
 
 * stages 2-5 analyse the ``MutSpec`` tables, which contain ``CO1``, ``CO3``,
   ``Cytb``, and ``ND2``;
-* stage 6 analyses MIDORI2 records for the ten heavy-strand Major Arc genes.
+* stages 6-7 analyse MIDORI2 records for the ten heavy-strand Major Arc genes.
 
 Both naming systems use the same keys, so one table serves both.  Coordinates
 are human rCRS (NC_012920.1) positions applied as a common positional scale;
@@ -23,7 +22,7 @@ Import it from any stage directory or the repository root::
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterable, Sequence
+from typing import Iterable
 
 MTDNA_LENGTH = 16_569
 """Length of the human rCRS mitochondrial genome in base pairs."""
@@ -41,27 +40,6 @@ class MitochondrialGene:
     start: int
     end: int
     strand: str
-
-    @property
-    def midpoint(self) -> float:
-        return (self.start + self.end) / 2
-
-    @property
-    def dssh_proxy(self) -> float:
-        """Positional proxy for the time spent single-stranded.
-
-        ``2 * (midpoint - OriL) / genome length``.  The scale is linear and is
-        not wrapped around the circular genome, so it is meaningful only for
-        genes downstream of ``ORIL_START``.  Genes upstream of OriL (ND1, ND2)
-        receive negative values, and CytB exceeds one; the number is an ordered
-        positional coordinate, not a fraction of a replication cycle.
-        """
-
-        return 2 * (self.midpoint - ORIL_START) / MTDNA_LENGTH
-
-    @property
-    def is_downstream_of_oril(self) -> bool:
-        return self.start >= ORIL_START
 
 
 MTDNA_GENES: tuple[MitochondrialGene, ...] = (
@@ -90,7 +68,7 @@ DISPLAY_NAMES: dict[str, str] = {gene.key: gene.display for gene in MTDNA_GENES}
 MAJOR_ARC_HEAVY_STRAND: tuple[str, ...] = tuple(
     gene.key
     for gene in MTDNA_GENES
-    if gene.strand == "H" and gene.is_downstream_of_oril
+    if gene.strand == "H" and gene.start >= ORIL_START
 )
 """COX1 to CytB: the ten heavy-strand genes analysed in stage 6.
 
@@ -118,18 +96,6 @@ MAJOR_ARC_GENE_COLORS: dict[str, str] = {
 }
 
 
-def gene(key: str) -> MitochondrialGene:
-    """Return one canonical gene record, with a helpful error for typos."""
-
-    try:
-        return GENES_BY_KEY[key]
-    except KeyError:
-        raise KeyError(
-            f"Unknown mitochondrial gene {key!r}. "
-            f"Known keys: {', '.join(CANONICAL_ORDER)}"
-        ) from None
-
-
 def canonical_order(genes: Iterable[str]) -> tuple[str, ...]:
     """Sort gene keys into canonical rCRS order.
 
@@ -150,45 +116,27 @@ def canonical_order(genes: Iterable[str]) -> tuple[str, ...]:
     return tuple(sorted(selected, key=CANONICAL_ORDER.index))
 
 
-def display_names(genes: Iterable[str]) -> tuple[str, ...]:
-    """Return publication display names in the order supplied."""
-
-    return tuple(gene(key).display for key in genes)
-
-
-def dssh_proxy(key: str) -> float:
-    """Positional single-stranded-duration proxy for one gene."""
-
-    return gene(key).dssh_proxy
-
-
-def arc_positions(genes: Sequence[str]) -> tuple[str, ...]:
-    """Label the first, last, and intermediate genes of an ordered selection."""
-
-    if len(genes) < 2:
-        raise ValueError("arc positions need at least two genes")
-    labels = ["middle"] * len(genes)
-    labels[0] = "beginning"
-    labels[-1] = "end"
-    return tuple(labels)
-
-
 def gene_metadata_frame(genes: Iterable[str], *, plot_label: bool = False):
     """Build the canonical positional metadata table used by stages 4 and 5.
 
     The genes are always returned in canonical rCRS order.  ``plot_label`` adds
     the two-line axis label used by the stage-4 figures.
+    The DssH scale is linear and unwrapped. ND1 and ND2 have negative values
+    upstream of OriL, and CytB exceeds one.
     """
 
     import pandas as pd
 
     ordered = canonical_order(genes)
-    records = [gene(key) for key in ordered]
+    if len(ordered) < 2:
+        raise ValueError("arc positions need at least two genes")
+    records = [GENES_BY_KEY[key] for key in ordered]
+    arc_labels = ["beginning"] + ["middle"] * (len(records) - 2) + ["end"]
     frame = pd.DataFrame(
         {
             "Gene": [record.key for record in records],
             "display_gene": [record.display for record in records],
-            "arc_position": list(arc_positions(ordered)),
+            "arc_position": arc_labels,
             "rCRS_start": [record.start for record in records],
             "rCRS_end": [record.end for record in records],
         }
@@ -214,10 +162,6 @@ __all__ = [
     "DISPLAY_NAMES",
     "MAJOR_ARC_HEAVY_STRAND",
     "MAJOR_ARC_GENE_COLORS",
-    "gene",
     "canonical_order",
-    "display_names",
-    "dssh_proxy",
-    "arc_positions",
     "gene_metadata_frame",
 ]

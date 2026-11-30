@@ -1,15 +1,30 @@
 """Run COSMIC v3.3 assignment with SigProfilerAssignment for all gene spectra.
 
 Usage:
-  python 1_run_sigprofiler.py
+    python 1_run_sigprofiler.py
 """
 
-from pathlib import Path
 import json
+from pathlib import Path
+
+import numpy as np
 import pandas as pd
 
-# Import from signature_analysis module
-from signature_analysis import BRANCHES, GENES, GENE_LABELS, SPECTRUM_TYPES, prepare_signature_inputs, parse_sample_name
+from signature_analysis import (
+    BASE_ORDER,
+    BRANCHES,
+    GENES,
+    GENE_LABELS,
+    HIGH_TRANSITIONS,
+    HUMAN_SCALE_COEFFICIENT,
+    LOW_TRANSITIONS,
+    SBS96_ORDER,
+    SPECTRUM_TYPES,
+    TRANSVERSIONS,
+    collapse_selected_components,
+    parse_context_mutation,
+    parse_sample_name,
+)
 
 HERE = Path(__file__).resolve().parent
 INPUT_DIR = HERE / "input"
@@ -26,24 +41,148 @@ EXCLUDED_SIGNATURE_SUBGROUPS = [
 ]
 
 
-def prepare_inputs():
-    """Prepare SBS96 spectra from stage-5 matched data."""
-    stage = HERE.parent
-    manifest = prepare_signature_inputs(
-        stage / "data" / "matched_192_spectra_CO1_CO3_Cytb.csv.gz",
-        HERE / "reference" / "triplet_counts_GRCh37_upper.json",
-        INPUT_DIR,
-        genes=GENES,
-    )
-    print(
-        f"Prepared {len(manifest)} gene/branch/spectrum inputs from "
-        f"{manifest['NMatchedSpecies'].iloc[0]} matched mammalian species."
-    )
-    return manifest
+if __name__ == "__main__":
+    genes = GENES
+    class_filter = "Mammalia"
+    make_plots = True
+    cpu = -1
 
+    print("Preparing SBS96 input matrices...")
+    matched_path = HERE.parent / "data" / "matched_192_spectra_CO1_CO3_Cytb.csv.gz"
+    data = pd.read_csv(matched_path)
+    required = {"Gene", "Class", "Species", "Mut", "MutSpec", "ContextOrientation"}
+    missing = required.difference(data.columns)
+    if missing:
+        raise ValueError(f"Matched SBS192 table is missing columns: {sorted(missing)}")
+    data = data.loc[data["Gene"].isin(genes)].copy()
+    if data.empty:
+        raise ValueError("Matched SBS192 table contains no requested genes")
+    if set(data["Gene"]) != set(genes):
+        absent = sorted(set(genes).difference(data["Gene"]))
+        raise ValueError(f"Matched SBS192 table is missing genes: {absent}")
+    if set(data["Class"]) != {class_filter}:
+        raise ValueError(
+            f"Expected only {class_filter}; observed {sorted(set(data['Class']))}"
+        )
+    if set(data["ContextOrientation"].astype(str).str.lower()) != {"heavy"}:
+        raise ValueError("Signature input must already be heavy-strand oriented")
 
-def run_assignments(*, make_plots: bool = True, cpu: int = 1) -> str:
-    """Run SigProfilerAssignment for all prepared gene spectra."""
+    values = pd.to_numeric(data["MutSpec"], errors="coerce")
+    if values.isna().any() or not np.isfinite(values).all() or values.lt(0).any():
+        raise ValueError("MutSpec must be finite and non-negative")
+    data["MutSpec"] = values
+    duplicated = data.duplicated(["Species", "Gene", "Mut"])
+    if duplicated.any():
+        raise ValueError("Duplicate Species/Gene/Mut rows in matched SBS192 table")
+
+    profile_sizes = data.groupby(["Species", "Gene"], sort=False).size()
+    if not profile_sizes.eq(192).all():
+        raise ValueError("Every matched Species/Gene profile must contain 192 rows")
+    profile_sums = data.groupby(["Species", "Gene"], sort=False)["MutSpec"].sum()
+    if not np.allclose(profile_sums.to_numpy(), 1.0, atol=1e-8, rtol=0):
+        raise ValueError("Every matched Species/Gene MutSpec profile must sum to one")
+    per_species = data.groupby("Species", sort=False)["Gene"].nunique()
+    if not per_species.eq(len(genes)).all():
+        raise ValueError("The signature cohort must contain every requested gene per species")
+
+    # Average complete spectra with the same weight for every species.
+    mean_long = (
+        data.groupby(["Gene", "Mut"], sort=False, observed=True)["MutSpec"]
+        .mean()
+        .rename("Weight")
+        .reset_index()
+    )
+    sizes = mean_long.groupby("Gene", sort=False).size().reindex(genes)
+    if sizes.isna().any() or not sizes.eq(192).all():
+        raise ValueError("Each mean gene spectrum must contain 192 contexts")
+    sums = mean_long.groupby("Gene", sort=False)["Weight"].sum().reindex(genes)
+    if not np.allclose(sums.to_numpy(), 1.0, atol=1e-8, rtol=0):
+        raise ValueError("Mean gene SBS192 profiles must sum to one")
+
+    # Assign complementary contexts to the same SBS96 class, then build each branch.
+    low = collapse_selected_components(mean_long, LOW_TRANSITIONS, genes=genes)
+    high = collapse_selected_components(mean_long, HIGH_TRANSITIONS, genes=genes)
+    transversions = (
+        collapse_selected_components(mean_long, TRANSVERSIONS, genes=genes) / 2.0
+    )
+    difference = (high - low).clip(lower=0.0)
+    variants = {
+        "low_Ts": (low, low + transversions),
+        "high_Ts": (high, high + transversions),
+        "high_minus_low_Ts": (difference, difference + transversions),
+    }
+    for branch, pair in variants.items():
+        for spectrum in pair:
+            if spectrum.shape != (len(genes), 96):
+                raise AssertionError(f"Unexpected {branch} matrix shape: {spectrum.shape}")
+            if not np.isfinite(spectrum.to_numpy()).all() or spectrum.lt(0).any().any():
+                raise ValueError(f"Invalid values in {branch}")
+
+    # Renormalize against uppercase GRCh37 trinucleotide counts.
+    triplet_counts_path = HERE / "reference" / "triplet_counts_GRCh37_upper.json"
+    counts = json.loads(triplet_counts_path.read_text(encoding="utf-8"))
+    expected = {f"{a}{b}{c}" for a in BASE_ORDER for b in BASE_ORDER for c in BASE_ORDER}
+    if set(counts) != expected:
+        missing = sorted(expected.difference(counts))
+        extra = sorted(set(counts).difference(expected))
+        raise ValueError(f"GRCh37 triplet counts mismatch; missing={missing}, extra={extra}")
+    triplet_counts = {key: int(value) for key, value in counts.items()}
+    if any(value <= 0 for value in triplet_counts.values()):
+        raise ValueError("All GRCh37 triplet counts must be positive integers")
+    multipliers = np.array(
+        [
+            triplet_counts[parse_context_mutation(label).reference_trinucleotide]
+            for label in SBS96_ORDER
+        ],
+        dtype=float,
+    )
+    n_matched_species = int(data["Species"].nunique())
+    INPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+    manifest_rows: list[dict[str, object]] = []
+    for branch in BRANCHES:
+        ts_only, ts_and_tv = variants[branch]
+        sample_rows = []
+        sample_names = []
+        for spectrum_type, spectrum in zip(SPECTRUM_TYPES, (ts_only, ts_and_tv)):
+            if tuple(spectrum.columns) != SBS96_ORDER:
+                raise ValueError("SBS96 columns are missing or not in canonical order")
+            scaled_values = np.rint(
+                spectrum.to_numpy(dtype=float)
+                * multipliers[None, :]
+                * HUMAN_SCALE_COEFFICIENT
+            ).astype(np.int64)
+            if (scaled_values < 0).any() or scaled_values.sum(axis=1).min() <= 0:
+                raise ValueError(
+                    "Rescaled spectra must have non-negative counts and positive totals"
+                )
+            scaled = pd.DataFrame(scaled_values, index=spectrum.index, columns=SBS96_ORDER)
+            for gene in genes:
+                sample_name = f"{gene}__{spectrum_type}"
+                sample_names.append(sample_name)
+                sample_rows.append(scaled.loc[gene].to_numpy())
+                manifest_rows.append(
+                    {
+                        "Branch": branch,
+                        "Sample": sample_name,
+                        "Gene": gene,
+                        "GeneLabel": GENE_LABELS.get(gene, gene),
+                        "SpectrumType": spectrum_type,
+                        "IncludesTransversions": spectrum_type == "Ts_and_Tv",
+                        "NMatchedSpecies": n_matched_species,
+                        "TotalIntegerCounts": int(scaled.loc[gene].sum()),
+                    }
+                )
+        matrix = pd.DataFrame(sample_rows, index=sample_names, columns=SBS96_ORDER).T
+        matrix.index.name = "MutationType"
+        matrix.to_csv(INPUT_DIR / f"{branch}_samples.txt", sep="\t")
+
+    manifest = pd.DataFrame(manifest_rows)
+    manifest.to_csv(INPUT_DIR / "input_manifest.csv", index=False)
+
+    print(f"Prepared {len(manifest)} spectra from {n_matched_species} matched mammalian species.")
+
+    print("\nRunning SigProfilerAssignment...")
     try:
         import SigProfilerAssignment
         from SigProfilerAssignment import Analyzer as Analyze
@@ -58,7 +197,7 @@ def run_assignments(*, make_plots: bool = True, cpu: int = 1) -> str:
         samples = INPUT_DIR / f"{branch}_samples.txt"
         if not samples.is_file():
             raise FileNotFoundError(
-                f"Missing {samples}; run prepare_inputs first"
+                f"Missing prepared branch matrix: {samples}"
             )
         output = WORK_DIR / branch
         output.mkdir(parents=True, exist_ok=True)
@@ -82,11 +221,11 @@ def run_assignments(*, make_plots: bool = True, cpu: int = 1) -> str:
             cpu=cpu,
             add_background_signatures=True,
         )
-    return str(SigProfilerAssignment.__version__)
+    version = str(SigProfilerAssignment.__version__)
 
+    print(f"SigProfilerAssignment version: {version}")
 
-def aggregate_assignments() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Aggregate SigProfilerAssignment results from all branches."""
+    print("\nAggregating signature activities, diagnostics, and priors...")
     activity_frames = []
     quality_frames = []
 
@@ -156,11 +295,7 @@ def aggregate_assignments() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     quality.to_csv(RESULTS_DIR / "sigprofiler_quality.csv", index=False)
     priors.to_csv(RESULTS_DIR / "sigprofiler_priors.csv", index=False)
 
-    return activities, quality, priors
 
-
-def write_metadata(version: str, *, make_plots: bool, cpu: int) -> None:
-    """Write metadata about the SigProfilerAssignment run."""
     metadata = {
         "tool": "SigProfilerAssignment",
         "version": version,
@@ -176,29 +311,11 @@ def write_metadata(version: str, *, make_plots: bool, cpu: int) -> None:
         "make_plots": make_plots,
         "cpu": cpu,
     }
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     (RESULTS_DIR / "sigprofiler_run_metadata.json").write_text(
         json.dumps(metadata, indent=2) + "\n", encoding="utf-8"
     )
 
-
-def main() -> None:
-    print("Step 1: Preparing inputs...")
-    manifest = prepare_inputs()
-    print(f"  ✓ {len(manifest)} spectra prepared")
-
-    print("\nStep 2: Running SigProfilerAssignment...")
-    version = run_assignments(make_plots=True, cpu=-1)
-    print(f"  ✓ SigProfilerAssignment {version}")
-
-    print("\nStep 3: Aggregating results...")
-    activities, quality, priors = aggregate_assignments()
-    write_metadata(version, make_plots=True, cpu=-1)
-    print(f"  ✓ Aggregated {activities[['Branch', 'Sample']].drop_duplicates().shape[0]} spectra")
-    print(f"  ✓ Found {len(priors)} signatures (≥1% prior)")
+    print(f"Aggregated {activities[['Branch', 'Sample']].drop_duplicates().shape[0]} spectra")
+    print(f"Found {len(priors)} signatures with a rounded prior of at least 1%")
     print("\nTop signatures:")
     print(priors[["Signature", "Prior", "TotalActivity"]].head(10).to_string(index=False))
-
-
-if __name__ == "__main__":
-    main()

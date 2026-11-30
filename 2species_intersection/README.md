@@ -67,9 +67,9 @@ The `figures/` folder contains `pairwise_common_species_counts.png`.
 
 ## Verification
 
-`python verify_cohorts.py`, in the repository root, recomputes every saved
-intersection from the source table and also checks that the matched cohorts of
-stages 3-5 are exactly those intersections.
+`python verify_cohorts.py`, in the repository root, checks the count and
+membership of every saved intersection against the source table. It also
+checks the matched cohorts of stages 3–5 against their respective source tables.
 
 ## Caveats
 

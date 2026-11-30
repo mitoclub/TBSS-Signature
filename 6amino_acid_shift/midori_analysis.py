@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 import gzip
-import hashlib
 from pathlib import Path
 import re
 from typing import Callable, Iterable, Iterator, Mapping
@@ -17,6 +16,7 @@ from typing import Callable, Iterable, Iterator, Mapping
 import pandas as pd
 
 import amino_acid_shift as core
+from utils import sha256
 
 
 MIDORI_RELEASE = "GenBank272_2026-06-07"
@@ -74,10 +74,6 @@ _CLASS_TAXON = re.compile(r"(?:^|;)class_([^;]+)_([0-9]+)(?:;|$)")
 _LOCUS_IDENTIFIER = re.compile(r"^(.+)\.([<>]?\d+)\.([<>]?\d+)$")
 _AA_LOCUS_PREFIX = re.compile(r"^(.+\.[<>]?\d+\.[<>]?\d+)_")
 _SAFE_SPECIES = re.compile(r"[^A-Za-z0-9_.-]+")
-
-
-def _normal_name(value: object) -> str:
-    return " ".join(str(value).split()).casefold()
 
 
 def _iter_fasta(path: Path) -> Iterator[tuple[str, str, str]]:
@@ -138,14 +134,6 @@ def _parse_locus_identifier(identifier: str) -> dict[str, object]:
     }
 
 
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 def midori_file_manifest(
     cache_dir: str | Path,
     scan_counts: Mapping[tuple[str, str], Mapping[str, int]] | None = None,
@@ -171,7 +159,7 @@ def midori_file_manifest(
                     "filename": path.name,
                     "url": f"{MIDORI_BASE_URL}/{relative_url}",
                     "compressed_bytes": path.stat().st_size,
-                    "sha256": _sha256(path),
+                    "sha256": sha256(path),
                     **dict((scan_counts or {}).get((gene, molecule), {})),
                 }
             )
@@ -279,33 +267,6 @@ def _scan_proteins(
             "n_retained_taxa": len(retained_taxids),
         }
     return protein_index
-
-
-def _analysis_catalog(
-    names_by_taxid: Mapping[str, Counter[str]],
-    complete_taxids: set[str],
-) -> pd.DataFrame:
-    canonical_names = {
-        taxid: sorted(names_by_taxid[taxid].items(), key=lambda item: (-item[1], item[0]))[0][0]
-        for taxid in complete_taxids
-    }
-    slugs = {
-        taxid: _SAFE_SPECIES.sub("_", name.replace(" ", "_")).strip("_")
-        for taxid, name in canonical_names.items()
-    }
-    duplicate_slugs = Counter(slugs.values())
-    rows = []
-    for taxid in sorted(complete_taxids, key=lambda value: (canonical_names[value], value)):
-        slug = slugs[taxid]
-        species = slug if duplicate_slugs[slug] == 1 else f"{slug}__taxid_{taxid}"
-        rows.append(
-            {
-                "Species": species,
-                "Species_query": canonical_names[taxid],
-                "TaxID": taxid,
-            }
-        )
-    return pd.DataFrame(rows)
 
 
 def _matching_protein(
@@ -431,7 +392,7 @@ def retrieve_midori_sequences(
     if class_filter not in _CLASS_TAXIDS:
         raise ValueError("Only Mammalia is currently supported")
     cache = Path(cache_dir)
-    nucleotides, names, genes_by_taxid, scan_counts = _scan_nucleotides(
+    nucleotides, names_by_taxid, genes_by_taxid, scan_counts = _scan_nucleotides(
         cache,
         class_filter,
         progress,
@@ -454,11 +415,26 @@ def retrieve_midori_sequences(
         scan_counts,
         progress,
     )
-    catalog = _analysis_catalog(names, complete_taxids)
+
+    # Choose each taxon's most common name, resolving ties alphabetically.
+    canonical_names = {
+        taxid: min(names_by_taxid[taxid].items(), key=lambda item: (-item[1], item[0]))[0]
+        for taxid in complete_taxids
+    }
+    slugs = {
+        taxid: _SAFE_SPECIES.sub("_", name.replace(" ", "_")).strip("_")
+        for taxid, name in canonical_names.items()
+    }
+    duplicate_slugs = Counter(slugs.values())
 
     selected_rows: list[dict[str, object]] = []
-    for target in catalog.to_dict("records"):
-        taxid = str(target["TaxID"])
+    for taxid in sorted(complete_taxids, key=lambda taxid: (canonical_names[taxid], taxid)):
+        slug = slugs[taxid]
+        target = {
+            "Species": slug if duplicate_slugs[slug] == 1 else f"{slug}__taxid_{taxid}",
+            "Species_query": canonical_names[taxid],
+            "TaxID": taxid,
+        }
         candidates_by_gene = {
             gene: sorted(
                 [
@@ -517,7 +493,7 @@ def retrieve_midori_sequences(
             selected_rows.append(row)
 
     summary = {
-        "n_taxa_any_target_gene": len(names),
+        "n_taxa_any_target_gene": len(names_by_taxid),
         "n_taxa_all_target_nucleotide_genes": len(complete_taxids),
     }
     return pd.DataFrame(selected_rows), midori_file_manifest(cache, scan_counts), summary

@@ -33,7 +33,7 @@ work_dir <- file.path(script_dir, "work", "msigact")
 dir.create(results_dir, recursive = TRUE, showWarnings = FALSE)
 dir.create(work_dir, recursive = TRUE, showWarnings = FALSE)
 
-read_branch <- function(branch) {
+branch_tables <- lapply(branches, function(branch) {
   path <- file.path(input_dir, paste0(branch, "_samples.txt"))
   if (!file.exists(path)) {
     stop("Missing prepared input: ", path)
@@ -44,9 +44,7 @@ read_branch <- function(branch) {
   }
   names(table)[-1L] <- paste(branch, names(table)[-1L], sep = "__")
   table
-}
-
-branch_tables <- lapply(branches, read_branch)
+})
 mutation_types <- branch_tables[[1L]][[1L]]
 for (table in branch_tables[-1L]) {
   if (!identical(table[[1L]], mutation_types)) {

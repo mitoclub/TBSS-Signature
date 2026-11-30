@@ -15,7 +15,6 @@ from __future__ import annotations
 import argparse
 from itertools import combinations
 from pathlib import Path
-from typing import Iterable
 
 import numpy as np
 import pandas as pd
@@ -214,30 +213,7 @@ def make_gene_summary(species_by_gene: dict[str, set[str]]) -> pd.DataFrame:
     ).sort_values(["n_species", "gene"], ascending=[False, True])
 
 
-def print_results(
-    gene_summary: pd.DataFrame,
-    intersection_counts: pd.DataFrame,
-    taxonomic_scope: str,
-) -> None:
-    """Print compact human-readable tables to the terminal."""
-
-    print(f"\nSpecies with usable spectra in scope: {taxonomic_scope}")
-    print(gene_summary.to_string(index=False))
-
-    if intersection_counts.empty:
-        print("\nNo multi-gene intersections are available.")
-        return
-
-    for size, table in intersection_counts.groupby("combination_size", sort=True):
-        print(f"\nInclusive {size}-gene intersections")
-        print(
-            table.loc[:, ["genes", "n_common_species"]]
-            .sort_values(["n_common_species", "genes"], ascending=[False, True])
-            .to_string(index=False)
-        )
-
-
-def parse_args(args: Iterable[str] | None = None) -> argparse.Namespace:
+if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--input",
@@ -265,11 +241,7 @@ def parse_args(args: Iterable[str] | None = None) -> argparse.Namespace:
         default=DEFAULT_OUTPUT_DIR,
         help=f"Directory for result tables (default: {DEFAULT_OUTPUT_DIR})",
     )
-    return parser.parse_args(args)
-
-
-def main(args: Iterable[str] | None = None) -> None:
-    options = parse_args(args)
+    options = parser.parse_args()
     if options.max_combination_size < 2:
         raise ValueError("--max-combination-size must be at least 2")
 
@@ -322,9 +294,15 @@ def main(args: Iterable[str] | None = None) -> None:
         output_dir / "species_intersection_members.csv", index=False
     )
 
-    print_results(gene_summary, intersection_counts, scope_label)
+    print(f"\nSpecies with usable spectra in scope: {scope_label}")
+    print(gene_summary.to_string(index=False))
+    if intersection_counts.empty:
+        print("\nNo multi-gene intersections are available.")
+    for size, table in intersection_counts.groupby("combination_size", sort=True):
+        print(f"\nInclusive {size}-gene intersections")
+        print(
+            table.loc[:, ["genes", "n_common_species"]]
+            .sort_values(["n_common_species", "genes"], ascending=[False, True])
+            .to_string(index=False)
+        )
     print(f"\nTables written to: {output_dir}")
-
-
-if __name__ == "__main__":
-    main()

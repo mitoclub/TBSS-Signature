@@ -138,11 +138,11 @@ def main() -> None:
     assert "wilcoxon" in code.casefold()
     assert "alternative='greater'" in code
     assert "alternative='two-sided'" not in code
-    assert "combinations(range(len(GENE_ORDER)), 2)" in code
+    assert "combinations(range(len(genes)), 2)" in code
     assert "counts['Pro/Phe']" not in code
     assert "PSEUDOCOUNT = 0.5" in code
     assert "paired wilcoxon, one-sided" in code.casefold()
-    assert "+ 'p-value ' + format_p_value(endpoint_p)" in code
+    assert "+ 'p-value ' + endpoint_p_label" in code
     assert "$H_1$" not in code
     assert "PSEUDOCOUNT_FREE_GENES" in code
     assert "p-value Holm (within subset)" in code

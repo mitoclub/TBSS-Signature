@@ -83,9 +83,10 @@ The notebook:
 6. plots the two per-species complementary-substitution ratios; and
 7. summarizes descriptive within-species slopes for all three views.
 
-Run `4tsss_gradient/TSSSMutationGradient.ipynb` after the earlier stages. To
-change the genes or mutation types, edit `GENES`, `MUTATIONS_TO_PLOT`, and the
-corresponding metadata table together.
+Run `4tsss_gradient/TSSSMutationGradient.ipynb` from the repository root or
+this stage directory. The notebook reads the source spectra and rebuilds its
+own cohort and gene metadata. `GENES` and `MUTATIONS_TO_PLOT` are set in the
+first code cell.
 
 ## Outputs
 

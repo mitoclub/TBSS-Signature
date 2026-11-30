@@ -109,21 +109,6 @@ class SpectrumPlotResult:
     pairwise_tests: pd.DataFrame | None = None
 
 
-def complement_substitution(mutation: str) -> str:
-    """Complement both alleles of a context-free substitution label."""
-
-    parts = str(mutation).split(">")
-    if len(parts) != 2 or any(
-        len(base) != 1 or base not in "ACGT" for base in parts
-    ):
-        raise ValueError(f"Invalid single-base substitution label: {mutation!r}")
-    reference, alternate = parts
-    return (
-        f"{reference.translate(_COMPLEMENT)}>"
-        f"{alternate.translate(_COMPLEMENT)}"
-    )
-
-
 def orient_substitutions_to_heavy_strand(
     data: pd.DataFrame,
     *,
@@ -147,8 +132,40 @@ def orient_substitutions_to_heavy_strand(
                 f"Cannot preserve source labels: {original_col!r} already exists"
             )
         result[original_col] = result[mutation_col]
-    result[mutation_col] = result[mutation_col].map(complement_substitution)
+    labels = result[mutation_col]
+    if isinstance(labels.dtype, pd.CategoricalDtype):
+        unique_labels = labels.cat.categories.to_list()
+        if labels.isna().any():
+            unique_labels.append(np.nan)
+    elif labels.empty:
+        return result
+    else:
+        unique_labels = labels.unique()
+    complemented = {}
+    for label in unique_labels:
+        substitution = str(label)
+        if (
+            len(substitution) != 3
+            or substitution[1] != ">"
+            or substitution[0] not in "ACGT"
+            or substitution[2] not in "ACGT"
+        ):
+            raise ValueError(f"Invalid single-base substitution label: {label!r}")
+        complemented[label] = substitution.translate(_COMPLEMENT)
+    result[mutation_col] = labels.map(complemented)
     return result
+
+
+def calculate_opportunity_adjusted_burden(data: pd.DataFrame) -> pd.DataFrame:
+    """Add the reconstructed substitution burden before spectrum normalization."""
+
+    expected = pd.to_numeric(data["Expected"], errors="raise")
+    observed = pd.to_numeric(data["Observed"], errors="raise").fillna(0)
+    if not np.isfinite(expected).all() or expected.le(0).any():
+        raise ValueError("Expected opportunities must be finite and strictly positive")
+    if not np.isfinite(observed).all() or observed.lt(0).any():
+        raise ValueError("Observed reconstructed burdens must be finite and non-negative")
+    return data.assign(OpportunityAdjusted=observed / expected)
 
 
 def select_common_species(
@@ -959,39 +976,24 @@ def plot_tsss_gradient(
             mutation_col=mutation_col,
             value_col=value_col,
         )
-        if show_species_lines:
-            for species_values in values:
-                ax.plot(x, species_values, color="#64748B", alpha=0.09, linewidth=0.7)
-
         mutation_summary = (
             summary.loc[summary[mutation_col].eq(mutation)]
             .set_index(gene_col)
             .loc[list(ordered_genes)]
         )
-        estimates = mutation_summary["estimate"].to_numpy(dtype=float)
-        errors = np.vstack(
-            [
-                estimates - mutation_summary["ci_low"].to_numpy(dtype=float),
-                mutation_summary["ci_high"].to_numpy(dtype=float) - estimates,
-            ]
-        )
-        ax.errorbar(
+        draw_tsss_panel(
+            ax,
             x,
-            estimates,
-            yerr=errors,
+            values,
+            mutation_summary,
             color=colors[mutation],
-            marker="o",
-            markersize=6,
-            linewidth=2,
-            capsize=4,
-            label=f"Mean ({int(confidence * 100)}% bootstrap CI)",
+            confidence=confidence,
+            show_species_lines=show_species_lines,
         )
         ax.set_title(mutation)
         ax.set_xticks(x, display_labels)
         ax.set_xlabel(proxy_label)
         ax.set_ylabel(y_label)
-        ax.legend(frameon=False, fontsize=9)
-        sns.despine(ax=ax)
 
     for unused_axis in flat_axes[n_panels:]:
         unused_axis.set_visible(False)
@@ -1285,7 +1287,7 @@ def plot_mutation_ratio_comparison(
     )
     ratio_labels = tuple(ratio_definitions)
     species = tuple(sorted(ratio_values[species_col].unique(), key=str))
-    values = _ratio_value_array(
+    values = ratio_value_array(
         ratio_values,
         species,
         info.genes,
@@ -1294,36 +1296,15 @@ def plot_mutation_ratio_comparison(
         gene_col=gene_col,
     )
 
-    estimates = values.mean(axis=0)
-    medians = np.median(values, axis=0)
-    bootstrap = _bootstrap_estimates(
+    summary = summarize_ratio_values(
         values,
-        estimate_function=np.mean,
+        info.genes,
+        ratio_definitions,
+        gene_col=gene_col,
+        confidence=confidence,
         n_boot=n_boot,
         random_state=random_state,
     )
-    alpha = (1 - confidence) / 2
-    lows, highs = np.quantile(bootstrap, [alpha, 1 - alpha], axis=0)
-
-    summary_records = []
-    for gene_index, gene in enumerate(info.genes):
-        for ratio_index, ratio_label in enumerate(ratio_labels):
-            numerator, denominator = ratio_definitions[ratio_label]
-            summary_records.append(
-                {
-                    gene_col: gene,
-                    "Ratio": ratio_label,
-                    "NumeratorMut": numerator,
-                    "DenominatorMut": denominator,
-                    "n_species": len(species),
-                    "estimate": float(estimates[gene_index, ratio_index]),
-                    "ci_low": float(lows[gene_index, ratio_index]),
-                    "ci_high": float(highs[gene_index, ratio_index]),
-                    "median": float(medians[gene_index, ratio_index]),
-                    "confidence": confidence,
-                }
-            )
-    summary = pd.DataFrame.from_records(summary_records)
 
     pairwise_test_tables = []
     for ratio_index, ratio_label in enumerate(ratio_labels):
@@ -1386,7 +1367,9 @@ def plot_mutation_ratio_comparison(
                 ax.yaxis.set_major_locator(
                     LogLocator(base=10, subs=(1.0, 2.0, 5.0))
                 )
-            ax.yaxis.set_major_formatter(FuncFormatter(_plain_log_tick))
+            ax.yaxis.set_major_formatter(
+                FuncFormatter(lambda value, _: format(value, "g" if value >= 1 else ".2g"))
+            )
         ax.axhline(
             1,
             color="#9AA1AA",
@@ -1430,274 +1413,41 @@ def plot_mutation_ratio_comparison(
     )
 
 
-def plot_tsss_ratio_gradient(
-    data: pd.DataFrame,
-    gene_metadata: pd.DataFrame,
+def draw_tsss_panel(
+    ax: Axes,
+    proxy: np.ndarray,
+    species_values: np.ndarray,
+    summary: pd.DataFrame,
     *,
-    genes: Sequence[str],
-    ratios: Mapping[str, tuple[str, str]] = DEFAULT_MUTATION_RATIOS,
-    tsss_col: str = "dssh_proxy",
-    label_col: str = "display_gene",
-    proxy_label: str = "Relative single-stranded duration proxy (DssH)",
-    mutation_order: Sequence[str] = SBS12_ORDER,
-    value_col: str = "MutSpec",
-    require_sum_to_one: bool = True,
-    zero_denominator: str = "raise",
-    confidence: float = 0.95,
-    n_boot: int = 2_000,
-    random_state: int | np.random.Generator = 0,
+    color: object,
+    confidence: float,
     show_species_lines: bool = True,
-    species_col: str = "Species",
-    class_col: str = "Class",
-    gene_col: str = "Gene",
-    mutation_col: str = "Mut",
-) -> SpectrumPlotResult:
-    """Plot per-species mutation ratios against a numeric TSSS proxy."""
+) -> None:
+    """Draw matched trajectories and their bootstrap summary in proxy order."""
 
-    if not 0 < confidence < 1:
-        raise ValueError("confidence must be between zero and one")
-    if n_boot < 1:
-        raise ValueError("n_boot must be at least one")
-
-    info = validate_matched_spectra(
-        data,
-        genes=genes,
-        mutation_order=mutation_order,
-        species_col=species_col,
-        gene_col=gene_col,
-        mutation_col=mutation_col,
-        value_col=value_col,
-        require_sum_to_one=require_sum_to_one,
+    if show_species_lines:
+        for trajectory in species_values:
+            ax.plot(proxy, trajectory, color="#64748B", alpha=0.09, linewidth=0.7)
+    estimates = summary["estimate"].to_numpy(dtype=float)
+    errors = np.vstack(
+        [
+            estimates - summary["ci_low"].to_numpy(dtype=float),
+            summary["ci_high"].to_numpy(dtype=float) - estimates,
+        ]
     )
-    metadata = _validate_gene_metadata(
-        gene_metadata,
-        info.genes,
-        gene_col=gene_col,
-        tsss_col=tsss_col,
-        label_col=label_col,
+    ax.errorbar(
+        proxy,
+        estimates,
+        yerr=errors,
+        color=color,
+        marker="o",
+        markersize=6,
+        linewidth=2,
+        capsize=4,
+        label=f"Mean ({int(confidence * 100)}% bootstrap CI)",
     )
-    ordered_genes = tuple(metadata[gene_col])
-    ratio_definitions = _normalise_ratio_definitions(ratios, info.mutations)
-    ratio_values = calculate_mutation_ratios(
-        data,
-        genes=ordered_genes,
-        ratios=ratio_definitions,
-        mutation_order=mutation_order,
-        value_col=value_col,
-        require_sum_to_one=require_sum_to_one,
-        zero_denominator=zero_denominator,
-        species_col=species_col,
-        class_col=class_col,
-        gene_col=gene_col,
-        mutation_col=mutation_col,
-    )
-    ratio_labels = tuple(ratio_definitions)
-    species = tuple(sorted(ratio_values[species_col].unique(), key=str))
-    values = _ratio_value_array(
-        ratio_values,
-        species,
-        ordered_genes,
-        ratio_labels,
-        species_col=species_col,
-        gene_col=gene_col,
-    )
-    estimates = values.mean(axis=0)
-    medians = np.median(values, axis=0)
-    bootstrap = _bootstrap_estimates(
-        values,
-        estimate_function=np.mean,
-        n_boot=n_boot,
-        random_state=random_state,
-    )
-    alpha = (1 - confidence) / 2
-    lows, highs = np.quantile(bootstrap, [alpha, 1 - alpha], axis=0)
-
-    summary_records = []
-    for gene_index, gene in enumerate(ordered_genes):
-        for ratio_index, ratio_label in enumerate(ratio_labels):
-            numerator, denominator = ratio_definitions[ratio_label]
-            summary_records.append(
-                {
-                    gene_col: gene,
-                    "Ratio": ratio_label,
-                    "NumeratorMut": numerator,
-                    "DenominatorMut": denominator,
-                    "n_species": len(species),
-                    "estimate": float(estimates[gene_index, ratio_index]),
-                    "ci_low": float(lows[gene_index, ratio_index]),
-                    "ci_high": float(highs[gene_index, ratio_index]),
-                    "median": float(medians[gene_index, ratio_index]),
-                    "confidence": confidence,
-                }
-            )
-    summary = pd.DataFrame.from_records(summary_records).merge(
-        metadata, on=gene_col, validate="many_to_one"
-    )
-
-    n_panels = len(ratio_labels)
-    fig, axes = plt.subplots(
-        1,
-        n_panels,
-        figsize=(6.3 * n_panels, 4.6),
-        sharex=True,
-        squeeze=False,
-    )
-    flat_axes = axes.ravel()
-    x = metadata[tsss_col].to_numpy(dtype=float)
-    display_labels = metadata[label_col].astype(str).to_list()
-    colors = dict(zip(ratio_labels, sns.color_palette("colorblind", n_panels)))
-
-    for ratio_index, ratio_label in enumerate(ratio_labels):
-        ax = flat_axes[ratio_index]
-        ratio_matrix = values[:, :, ratio_index]
-        if show_species_lines:
-            for species_values in ratio_matrix:
-                ax.plot(x, species_values, color="#64748B", alpha=0.09, linewidth=0.7)
-        ratio_summary = (
-            summary.loc[summary["Ratio"].eq(ratio_label)]
-            .set_index(gene_col)
-            .loc[list(ordered_genes)]
-        )
-        ratio_estimates = ratio_summary["estimate"].to_numpy(dtype=float)
-        errors = np.vstack(
-            [
-                ratio_estimates - ratio_summary["ci_low"].to_numpy(dtype=float),
-                ratio_summary["ci_high"].to_numpy(dtype=float) - ratio_estimates,
-            ]
-        )
-        ax.errorbar(
-            x,
-            ratio_estimates,
-            yerr=errors,
-            color=colors[ratio_label],
-            marker="o",
-            markersize=6,
-            linewidth=2,
-            capsize=4,
-            label=f"Mean ({int(confidence * 100)}% bootstrap CI)",
-        )
-        ax.set_title(ratio_label)
-        ax.set_xticks(x, display_labels)
-        ax.set_xlabel(proxy_label)
-        ax.set_ylabel("Mean per-species mutation ratio")
-        ax.legend(frameon=False, fontsize=9)
-        sns.despine(ax=ax)
-
-    fig.suptitle(
-        f"Mutation-ratio gradient across matched species (N = {len(species)})",
-        y=1.02,
-    )
-    fig.tight_layout()
-    return SpectrumPlotResult(
-        fig,
-        axes if n_panels > 1 else flat_axes[0],
-        summary,
-        ordered_genes,
-        len(species),
-    )
-
-
-def summarize_tsss_ratio_slopes(
-    data: pd.DataFrame,
-    gene_metadata: pd.DataFrame,
-    *,
-    genes: Sequence[str],
-    ratios: Mapping[str, tuple[str, str]] = DEFAULT_MUTATION_RATIOS,
-    tsss_col: str = "dssh_proxy",
-    label_col: str = "display_gene",
-    mutation_order: Sequence[str] = SBS12_ORDER,
-    value_col: str = "MutSpec",
-    require_sum_to_one: bool = True,
-    zero_denominator: str = "raise",
-    confidence: float = 0.95,
-    n_boot: int = 2_000,
-    random_state: int | np.random.Generator = 0,
-    species_col: str = "Species",
-    class_col: str = "Class",
-    gene_col: str = "Gene",
-    mutation_col: str = "Mut",
-) -> pd.DataFrame:
-    """Summarise within-species slopes of mutation ratios along a TSSS proxy."""
-
-    if not 0 < confidence < 1:
-        raise ValueError("confidence must be between zero and one")
-    if n_boot < 1:
-        raise ValueError("n_boot must be at least one")
-
-    info = validate_matched_spectra(
-        data,
-        genes=genes,
-        mutation_order=mutation_order,
-        species_col=species_col,
-        gene_col=gene_col,
-        mutation_col=mutation_col,
-        value_col=value_col,
-        require_sum_to_one=require_sum_to_one,
-    )
-    metadata = _validate_gene_metadata(
-        gene_metadata,
-        info.genes,
-        gene_col=gene_col,
-        tsss_col=tsss_col,
-        label_col=label_col,
-    )
-    ordered_genes = tuple(metadata[gene_col])
-    ratio_definitions = _normalise_ratio_definitions(ratios, info.mutations)
-    ratio_values = calculate_mutation_ratios(
-        data,
-        genes=ordered_genes,
-        ratios=ratio_definitions,
-        mutation_order=mutation_order,
-        value_col=value_col,
-        require_sum_to_one=require_sum_to_one,
-        zero_denominator=zero_denominator,
-        species_col=species_col,
-        class_col=class_col,
-        gene_col=gene_col,
-        mutation_col=mutation_col,
-    )
-    ratio_labels = tuple(ratio_definitions)
-    species = tuple(sorted(ratio_values[species_col].unique(), key=str))
-    values = _ratio_value_array(
-        ratio_values,
-        species,
-        ordered_genes,
-        ratio_labels,
-        species_col=species_col,
-        gene_col=gene_col,
-    )
-
-    x = metadata[tsss_col].to_numpy(dtype=float)
-    centered_x = x - x.mean()
-    denominator = float(np.sum(centered_x**2))
-    if np.isclose(denominator, 0):
-        raise ValueError(f"{tsss_col} must vary across genes")
-    slopes = np.sum(values * centered_x[None, :, None], axis=1) / denominator
-    rng = _as_rng(random_state)
-    draws = rng.integers(0, len(species), size=(n_boot, len(species)))
-    bootstrap_means = slopes[draws].mean(axis=1)
-    alpha = (1 - confidence) / 2
-    lows, highs = np.quantile(bootstrap_means, [alpha, 1 - alpha], axis=0)
-
-    records = []
-    for ratio_index, ratio_label in enumerate(ratio_labels):
-        numerator, denominator_mutation = ratio_definitions[ratio_label]
-        ratio_slopes = slopes[:, ratio_index]
-        records.append(
-            {
-                "Ratio": ratio_label,
-                "NumeratorMut": numerator,
-                "DenominatorMut": denominator_mutation,
-                "n_species": len(species),
-                "mean_slope_per_proxy_unit": float(ratio_slopes.mean()),
-                "ci_low": float(lows[ratio_index]),
-                "ci_high": float(highs[ratio_index]),
-                "median_species_slope": float(np.median(ratio_slopes)),
-                "fraction_species_positive": float(np.mean(ratio_slopes > 0)),
-                "confidence": confidence,
-            }
-        )
-    return pd.DataFrame.from_records(records)
+    ax.legend(frameon=False, fontsize=9)
+    sns.despine(ax=ax)
 
 
 def _normalise_ratio_definitions(
@@ -1723,7 +1473,7 @@ def _normalise_ratio_definitions(
     return normalised
 
 
-def _ratio_value_array(
+def ratio_value_array(
     ratio_values: pd.DataFrame,
     species: Sequence[object],
     genes: Sequence[str],
@@ -1732,6 +1482,8 @@ def _ratio_value_array(
     species_col: str,
     gene_col: str,
 ) -> np.ndarray:
+    """Arrange ratio values as a complete species-by-gene-by-ratio array."""
+
     columns = pd.MultiIndex.from_product(
         [genes, ratios], names=[gene_col, "Ratio"]
     )
@@ -1748,6 +1500,54 @@ def _ratio_value_array(
     return matrix.to_numpy(dtype=float).reshape(
         len(species), len(genes), len(ratios)
     )
+
+
+def summarize_ratio_values(
+    values: np.ndarray,
+    genes: Sequence[str],
+    ratios: Mapping[str, tuple[str, str]],
+    *,
+    gene_col: str,
+    confidence: float,
+    n_boot: int,
+    random_state: int | np.random.Generator,
+) -> pd.DataFrame:
+    """Get ratio means, medians, and intervals from whole-species resampling."""
+
+    if not 0 < confidence < 1:
+        raise ValueError("confidence must be between zero and one")
+    if n_boot < 1:
+        raise ValueError("n_boot must be at least one")
+
+    estimates = values.mean(axis=0)
+    medians = np.median(values, axis=0)
+    bootstrap = _bootstrap_estimates(
+        values,
+        estimate_function=np.mean,
+        n_boot=n_boot,
+        random_state=random_state,
+    )
+    alpha = (1 - confidence) / 2
+    lows, highs = np.quantile(bootstrap, [alpha, 1 - alpha], axis=0)
+
+    records = []
+    for gene_index, gene in enumerate(genes):
+        for ratio_index, (label, (numerator, denominator)) in enumerate(ratios.items()):
+            records.append(
+                {
+                    gene_col: gene,
+                    "Ratio": label,
+                    "NumeratorMut": numerator,
+                    "DenominatorMut": denominator,
+                    "n_species": len(values),
+                    "estimate": float(estimates[gene_index, ratio_index]),
+                    "ci_low": float(lows[gene_index, ratio_index]),
+                    "ci_high": float(highs[gene_index, ratio_index]),
+                    "median": float(medians[gene_index, ratio_index]),
+                    "confidence": confidence,
+                }
+            )
+    return pd.DataFrame.from_records(records)
 
 
 def _paired_wilcoxon_tests(
@@ -1769,7 +1569,11 @@ def _paired_wilcoxon_tests(
         raise ValueError("values must have one column per gene")
     if not np.isfinite(values).all():
         raise ValueError("Paired-test values must be finite")
-    alternative = _normalise_pairwise_alternative(alternative)
+    alternative = str(alternative).casefold().strip()
+    if alternative not in {"two-sided", "greater", "less"}:
+        raise ValueError(
+            "pairwise_alternative must be 'two-sided', 'greater', or 'less'"
+        )
     scipy_alternative = {
         "two-sided": "two-sided",
         "greater": "less",
@@ -1830,14 +1634,8 @@ def _paired_wilcoxon_tests(
         )
 
     result = pd.DataFrame.from_records(records)
-    result["p_value_holm"] = _holm_adjust(result["p_value"].to_numpy(dtype=float))
-    result["p_value_holm_underflow"] = result["p_value_underflow"]
-    return result
-
-
-def _holm_adjust(p_values: np.ndarray) -> np.ndarray:
-    """Return Holm-adjusted p-values in their original order."""
-
+    # Apply Holm correction in ranked order, then restore the order of gene pairs.
+    p_values = result["p_value"].to_numpy(dtype=float)
     order = np.argsort(p_values)
     ordered = p_values[order]
     adjusted_ordered = np.maximum.accumulate(
@@ -1845,7 +1643,9 @@ def _holm_adjust(p_values: np.ndarray) -> np.ndarray:
     )
     adjusted = np.empty_like(adjusted_ordered)
     adjusted[order] = np.minimum(adjusted_ordered, 1.0)
-    return adjusted
+    result["p_value_holm"] = adjusted
+    result["p_value_holm_underflow"] = result["p_value_underflow"]
+    return result
 
 
 def _annotate_pairwise_tests(
@@ -1870,11 +1670,16 @@ def _annotate_pairwise_tests(
     sidedness = "two-sided" if alternatives == {"two-sided"} else "one-sided"
     p_values = []
     for _, row in tests.iterrows():
-        p_text = _format_p_value(
-            float(row["p_value_holm"]),
-            upper_bound=bool(row.get("p_value_holm_underflow", False)),
-        )
-        p_values.append(p_text)
+        p_value = float(row["p_value_holm"])
+        upper_bound = bool(row.get("p_value_holm_underflow", False))
+        if not np.isfinite(p_value) or not 0 <= p_value <= 1:
+            raise ValueError("p-value must be finite and lie between zero and one")
+        if p_value == 0:
+            upper_bound = True
+            p_value = float(np.finfo(float).tiny)
+        operator = "<" if upper_bound else "="
+        number_format = ".2e" if p_value < 0.001 else ".3f"
+        p_values.append(f"{operator} {p_value:{number_format}}")
     p_label = "Holm p-values" if multiple_tests else "p-value"
     lines = [
         f"Paired Wilcoxon, {sidedness}",
@@ -1899,28 +1704,6 @@ def _annotate_pairwise_tests(
             },
             zorder=10,
         )
-
-
-def _format_p_value(p_value: float, *, upper_bound: bool = False) -> str:
-    if not np.isfinite(p_value) or not 0 <= p_value <= 1:
-        raise ValueError("p-value must be finite and lie between zero and one")
-    if p_value == 0:
-        upper_bound = True
-        p_value = float(np.finfo(float).tiny)
-    operator = "<" if upper_bound else "="
-    if p_value < 0.001:
-        return f"{operator} {p_value:.2e}"
-    return f"{operator} {p_value:.3f}"
-
-
-def _normalise_pairwise_alternative(alternative: str) -> str:
-    alternative = str(alternative).casefold().strip()
-    allowed = {"two-sided", "greater", "less"}
-    if alternative not in allowed:
-        raise ValueError(
-            "pairwise_alternative must be 'two-sided', 'greater', or 'less'"
-        )
-    return alternative
 
 
 def _draw_paired_boxplot(
@@ -1977,16 +1760,6 @@ def _style_paired_axis(ax: Axes) -> None:
     ax.tick_params(axis="y", length=3, width=0.8, labelsize=8, colors=_PLOT_TEXT)
     ax.yaxis.label.set_color(_PLOT_TEXT)
     ax.yaxis.label.set_size(9)
-
-
-def _plain_log_tick(value: float, _position: int) -> str:
-    if value == 0:
-        return "0"
-    if value < 0:
-        return ""
-    if value >= 1:
-        return f"{value:g}"
-    return f"{value:.2g}"
 
 
 def _normalise_genes(genes: Sequence[str]) -> tuple[str, ...]:
@@ -2138,16 +1911,17 @@ __all__ = [
     "SBS12_ORDER",
     "SpectrumPlotResult",
     "calculate_mutation_ratios",
-    "complement_substitution",
+    "calculate_opportunity_adjusted_burden",
+    "draw_tsss_panel",
     "orient_substitutions_to_heavy_strand",
     "plot_matched_spectra",
     "plot_mutation_ratio_comparison",
     "plot_mutation_comparison",
     "plot_tsss_gradient",
-    "plot_tsss_ratio_gradient",
+    "ratio_value_array",
     "select_common_species",
     "summarize_matched_spectra",
+    "summarize_ratio_values",
     "summarize_tsss_slopes",
-    "summarize_tsss_ratio_slopes",
     "validate_matched_spectra",
 ]
