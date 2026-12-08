@@ -177,6 +177,7 @@ if (!aggregate_only && "uniform_top6" %in% requested_modes) {
     stop("Uniform mSigAct run identified fewer than two non-zero signatures")
   }
   empirical <- head(totals, top_n)
+  # Estimate priors from the pooled activity of the top uniform-fit signatures
   empirical$Prior <- empirical$Activity / sum(empirical$Activity)
   write.csv(
     empirical,

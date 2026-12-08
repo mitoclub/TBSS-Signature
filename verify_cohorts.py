@@ -1,16 +1,6 @@
-"""Verify the matched-cohort and gene-order contract of stages 2-5.
+"""Check saved mammalian cohorts, profile sizes and DssH tables for stages 2–5
 
-Stages 2-5 must compare genes only on species that have a complete, valid
-profile for *every* selected gene, and every stage must place genes in the one
-canonical mitochondrial order defined in ``mtdna.py``.  This script re-derives
-both properties from the source tables and compares them with the tables saved
-in each stage, so a silent change in cohort composition cannot pass unnoticed.
-
-Run it from the repository root::
-
-    python verify_cohorts.py
-
-Stage 6 has its own contract check in ``6amino_acid_shift/verify_midori.py``.
+Run from the repository root with `python verify_cohorts.py`
 """
 
 from __future__ import annotations
@@ -27,7 +17,7 @@ CLASS_FILTER = "Mammalia"
 SPECTRUM_12 = Path("1init_data/data/MutSpecVertebrates12.csv.gz")
 SPECTRUM_192 = Path("1init_data/data/MutSpecVertebrates192.csv.gz")
 
-# stage directory -> (source table, genes, saved cohort file, components per profile)
+# Source, genes, saved cohort and profile size by stage
 COHORTS = {
     "3compare_t_genes": (
         SPECTRUM_12,
@@ -56,7 +46,6 @@ PROXY_TABLES = (
 
 
 if __name__ == "__main__":
-    # Check the gene order before using it to validate saved tables.
     assert canonical_order(reversed(CANONICAL_ORDER)) == CANONICAL_ORDER
     for genes in (("Cytb", "CO1"), ("Cytb", "CO3", "CO1"), ("ND2", "CO1")):
         assert canonical_order(genes) == canonical_order(sorted(genes)), genes
@@ -70,7 +59,7 @@ if __name__ == "__main__":
         mammal_profiles[source] = mammals
         species_by_gene[source] = mammals.groupby("Gene")["Species"].agg(set).to_dict()
 
-    # Stage 2 saves both the size and the members of each inclusive intersection.
+    # Check membership as well as counts to catch species swaps
     intersection_dir = ROOT / "2species_intersection/data"
     counts = pd.read_csv(intersection_dir / "species_intersection_counts.csv")
     members = pd.read_csv(intersection_dir / "species_intersection_members.csv")
@@ -98,7 +87,6 @@ if __name__ == "__main__":
         )
     print(f"Stage 2: counts and members match all {len(counts)} source intersections.")
 
-    # Stages 3-5 save their cohort and use one spectrum per species and gene.
     for stage, (source, genes, cohort_file, components) in COHORTS.items():
         ordered = canonical_order(genes)
         assert ordered == genes, f"{stage} lists genes out of canonical order: {genes}"
@@ -126,7 +114,7 @@ if __name__ == "__main__":
             f"= exact intersection, {components} components per profile."
         )
 
-    # The positional tables also include the published labels for stage 4.
+    # Only the stage-4 table includes figure labels
     for table_path in PROXY_TABLES:
         saved = pd.read_csv(ROOT / table_path)
         rebuilt = gene_metadata_frame(

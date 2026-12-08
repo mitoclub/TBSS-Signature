@@ -103,7 +103,7 @@ def main() -> None:
         assert np.isfinite(wide.to_numpy()).all()
         assert np.median(wide["Cytb"] / wide["CO1"]) > 1
 
-    # Genes that never need the continuity correction, checked separately.
+    # Require positive counts in every species for the uncorrected ratios
     pseudocount_free = {}
     for ratio_name, (numerator, denominator) in ratio_components.items():
         positive = counts.groupby("Gene")[[numerator, denominator]].min().gt(0).all(axis=1)

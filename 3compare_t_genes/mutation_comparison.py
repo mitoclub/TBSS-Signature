@@ -1,13 +1,7 @@
-"""Reusable plots for matched 12-component mutation spectra.
+"""Summarize and plot matched 12-component mutation spectra
 
-The plotting functions in this module deliberately do not calculate a species
-intersection.  Their input must already contain exactly the same species for
-every selected gene.  Keeping cohort construction separate makes it difficult
-to compare different, silently changing species sets in one figure.
-
-All uncertainty intervals resample whole species.  The same bootstrap draw is
-therefore used for every gene and mutation component, preserving the matched
-structure of the data.
+Supply the same species for each selected gene. Resampling whole species
+preserves the paired observations across genes.
 """
 
 from __future__ import annotations
@@ -51,8 +45,6 @@ SBS12_ORDER = (
     "T>G",
 )
 
-# Display names come from the canonical mitochondrial table so that one gene
-# is never labelled differently in two stages.
 DEFAULT_GENE_LABELS = dict(DISPLAY_NAMES)
 
 DEFAULT_GENE_COLORS = {
@@ -86,7 +78,7 @@ _COMPLEMENT = str.maketrans("ACGT", "TGCA")
 
 @dataclass(frozen=True)
 class MatchedSpectrumInfo:
-    """Validated dimensions of a matched spectrum table."""
+    """Validated dimensions of a matched spectrum table"""
 
     genes: tuple[str, ...]
     species: tuple[object, ...]
@@ -99,7 +91,7 @@ class MatchedSpectrumInfo:
 
 @dataclass(frozen=True)
 class SpectrumPlotResult:
-    """Figure plus the numerical values used to draw it."""
+    """Figure and the numerical values used to draw it"""
 
     fig: Figure
     axes: Axes | np.ndarray
@@ -116,12 +108,7 @@ def orient_substitutions_to_heavy_strand(
     keep_original: bool = True,
     original_col: str = "Mut_raw",
 ) -> pd.DataFrame:
-    """Return a copy with mutation labels complemented to heavy-strand notation.
-
-    Use this helper only once and only when the source table is gene/coding-strand
-    oriented.  Complementing an already heavy-strand-oriented table would undo
-    the desired orientation.
-    """
+    """Complement coding-strand labels once to obtain heavy-strand notation"""
 
     if mutation_col not in data.columns:
         raise ValueError(f"Missing mutation column: {mutation_col!r}")
@@ -134,6 +121,7 @@ def orient_substitutions_to_heavy_strand(
         result[original_col] = result[mutation_col]
     labels = result[mutation_col]
     if isinstance(labels.dtype, pd.CategoricalDtype):
+        # Validate declared categories even when the matching rows are absent
         unique_labels = labels.cat.categories.to_list()
         if labels.isna().any():
             unique_labels.append(np.nan)
@@ -157,7 +145,7 @@ def orient_substitutions_to_heavy_strand(
 
 
 def calculate_opportunity_adjusted_burden(data: pd.DataFrame) -> pd.DataFrame:
-    """Add the reconstructed substitution burden before spectrum normalization."""
+    """Add reconstructed substitutions per opportunity before normalization"""
 
     expected = pd.to_numeric(data["Expected"], errors="raise")
     observed = pd.to_numeric(data["Observed"], errors="raise").fillna(0)
@@ -175,12 +163,7 @@ def select_common_species(
     species_col: str = "Species",
     gene_col: str = "Gene",
 ) -> tuple[pd.DataFrame, tuple[object, ...]]:
-    """Explicitly restrict a table to the all-gene species intersection.
-
-    This is a preparation helper, not part of plotting.  It returns only the
-    requested genes plus the common-species identifiers so the cohort can be
-    saved or reported independently.
-    """
+    """Return the matched rows and species shared by every requested gene"""
 
     ordered_genes = _normalise_genes(genes)
     missing_columns = {species_col, gene_col}.difference(data.columns)
@@ -220,11 +203,9 @@ def validate_matched_spectra(
     require_sum_to_one: bool = True,
     atol: float = 1e-8,
 ) -> MatchedSpectrumInfo:
-    """Validate a complete, already matched 12-component spectrum table.
+    """Require complete 12-component spectra on an already matched cohort
 
-    The function is intentionally strict: it errors on extra genes, different
-    species sets, duplicate components, incomplete profiles, and invalid values.
-    It never intersects or drops observations on the caller's behalf.
+    Extra genes, unequal species sets, duplicates and invalid values raise errors.
     """
 
     ordered_genes = _normalise_genes(genes)
@@ -339,7 +320,7 @@ def summarize_matched_spectra(
     value_col: str = "MutSpec",
     require_sum_to_one: bool = True,
 ) -> pd.DataFrame:
-    """Summarise matched spectra with species-cluster bootstrap intervals."""
+    """Summarise matched spectra with species-bootstrap intervals"""
 
     info = validate_matched_spectra(
         data,
@@ -415,11 +396,10 @@ def plot_matched_spectra(
     value_col: str = "MutSpec",
     require_sum_to_one: bool = True,
 ) -> SpectrumPlotResult:
-    """Plot estimates for 2--5 genes from an already matched DataFrame.
+    """Plot matched estimates for 2–5 genes
 
-    ``kind='dot'`` shows bootstrap uncertainty and is the recommended default.
-    ``kind='heatmap'`` is a compact overview for four or five genes; its values
-    are estimates only, while the returned summary retains the intervals.
+    ``kind='dot'`` shows bootstrap intervals. ``kind='heatmap'`` shows estimates,
+    with the intervals in the returned summary.
     """
 
     info = validate_matched_spectra(
@@ -533,26 +513,13 @@ def plot_within_species_differences(
     value_col: str = "MutSpec",
     require_sum_to_one: bool = True,
 ) -> SpectrumPlotResult:
-    """Show the within-species difference of all 12 components between two genes.
+    """Plot Gene2 minus Gene1 for each species and substitution
 
-    Every species contributes one difference ``Gene2 - Gene1`` per substitution,
-    so the comparison is paired and no cross-species averaging happens before
-    the subtraction.
+    ``value_col`` defaults to compositional ``MutSpec``. For reconstructed
+    burden such as ``Observed / Expected``, set ``require_sum_to_one=False``
+    and supply a matching ``y_label``.
 
-    ``value_col`` selects the quantity that is differenced.  With the default
-    normalized ``MutSpec`` the twelve components of each species/gene profile
-    sum to one, so the differences are compositional: an increase in one
-    component forces a decrease elsewhere.  Passing an opportunity-adjusted
-    burden such as ``Observed / Expected`` together with
-    ``require_sum_to_one=False`` removes that constraint.  Callers must then
-    supply an honest ``y_label``, because that quantity is a reconstructed
-    opportunity-adjusted burden and not an absolute mutation rate.
-
-    ``zoom_mutations`` adds a second panel that draws only the named
-    substitutions on their own scale and marks the remaining ones as off scale.
-    It is useful when a few components dominate the range and would otherwise
-    flatten the rest.  Nothing is recalculated for that panel; it shows the same
-    paired differences.
+    ``zoom_mutations`` draws the same differences on a scale set by those labels.
     """
 
     ordered_genes = _normalise_genes(genes)
@@ -779,13 +746,10 @@ def plot_mutation_comparison(
     mutation_col: str = "Mut",
     value_col: str = "MutSpec",
 ) -> SpectrumPlotResult:
-    """Show a paired distribution for one mutation across 2--5 genes.
+    """Plot one substitution across 2–5 genes with paired Wilcoxon tests
 
-    ``pairwise_alternative`` describes Gene2 relative to Gene1 for every pair:
-    ``"greater"`` tests Gene2 > Gene1, ``"less"`` tests Gene2 < Gene1, and
-    ``"two-sided"`` retains the compatibility default.  The observations are
-    paired by species, so the test is Wilcoxon's signed-rank test rather than
-    the unpaired Mann--Whitney U test.
+    ``pairwise_alternative`` compares Gene2 with Gene1. Use ``"greater"`` for
+    Gene2 > Gene1, ``"less"`` for Gene2 < Gene1, or the default ``"two-sided"``.
     """
 
     info = validate_matched_spectra(
@@ -893,11 +857,7 @@ def plot_tsss_gradient(
     y_label: str = "Mean normalized spectrum weight",
     figure_title: str = "Mutation spectrum gradient across matched species",
 ) -> SpectrumPlotResult:
-    """Plot selected mutation weights against an explicit numeric TSSS proxy.
-
-    The function does not infer biology from row or gene order.  ``gene_metadata``
-    must provide one numeric proxy value per gene; points are ordered by it.
-    """
+    """Plot selected mutation values along a numeric proxy from ``gene_metadata``"""
 
     info = validate_matched_spectra(
         data,
@@ -1029,11 +989,7 @@ def summarize_tsss_slopes(
     value_col: str = "MutSpec",
     require_sum_to_one: bool = True,
 ) -> pd.DataFrame:
-    """Summarise within-species linear slopes along a supplied TSSS proxy.
-
-    These slopes are descriptive.  With only a few genes they do not isolate a
-    causal TSSS effect from gene identity, sequence composition, or phylogeny.
-    """
+    """Summarise descriptive within-species slopes along the supplied TSSS proxy"""
 
     info = validate_matched_spectra(
         data,
@@ -1124,12 +1080,10 @@ def calculate_mutation_ratios(
     gene_col: str = "Gene",
     mutation_col: str = "Mut",
 ) -> pd.DataFrame:
-    """Calculate mutation ratios within every matched species/gene profile.
+    """Calculate mutation ratios within every matched species/gene profile
 
-    Ratios are calculated before any cross-species summary.  The default policy
-    raises on a zero denominator instead of silently adding a pseudocount.
-    ``zero_denominator='drop_species'`` removes an affected species from every
-    gene and ratio so that the matched design is retained.
+    Zero denominators raise by default. ``zero_denominator='drop_species'``
+    excludes the affected species from every gene and ratio to preserve pairing.
     """
 
     info = validate_matched_spectra(
@@ -1244,16 +1198,10 @@ def plot_mutation_ratio_comparison(
     gene_col: str = "Gene",
     mutation_col: str = "Mut",
 ) -> SpectrumPlotResult:
-    """Show paired distributions of within-profile mutation ratios by gene.
+    """Plot paired distributions of within-profile mutation ratios
 
-    Each ratio is calculated separately for every species/gene profile before
-    any cross-species summary. Boxplots and optional species trajectories
-    therefore retain the matched-species design. ``pairwise_alternative``
-    describes Gene2 relative to Gene1; see :func:`plot_mutation_comparison`.
-    The log scale is the default because within-profile ratios are non-negative
-    and characteristically right-skewed. If an observed numerator is exactly
-    zero, a narrow linear segment at zero is combined with the logarithmic
-    positive range; no pseudocount is introduced.
+    ``pairwise_alternative`` compares Gene2 with Gene1. The default log scale
+    uses a small linear segment for exact zeros, with no pseudocount.
     """
 
     if not 0 < confidence < 1:
@@ -1423,7 +1371,7 @@ def draw_tsss_panel(
     confidence: float,
     show_species_lines: bool = True,
 ) -> None:
-    """Draw matched trajectories and their bootstrap summary in proxy order."""
+    """Draw matched trajectories and their bootstrap summary in proxy order"""
 
     if show_species_lines:
         for trajectory in species_values:
@@ -1482,7 +1430,7 @@ def ratio_value_array(
     species_col: str,
     gene_col: str,
 ) -> np.ndarray:
-    """Arrange ratio values as a complete species-by-gene-by-ratio array."""
+    """Arrange ratio values as a complete species-by-gene-by-ratio array"""
 
     columns = pd.MultiIndex.from_product(
         [genes, ratios], names=[gene_col, "Ratio"]
@@ -1512,7 +1460,7 @@ def summarize_ratio_values(
     n_boot: int,
     random_state: int | np.random.Generator,
 ) -> pd.DataFrame:
-    """Get ratio means, medians, and intervals from whole-species resampling."""
+    """Get ratio means, medians and intervals from species resampling"""
 
     if not 0 < confidence < 1:
         raise ValueError("confidence must be between zero and one")
@@ -1558,11 +1506,9 @@ def _paired_wilcoxon_tests(
     comparison_col: str,
     alternative: str = "two-sided",
 ) -> pd.DataFrame:
-    """Run paired Wilcoxon tests with direction defined as Gene2 vs Gene1.
+    """Run paired Wilcoxon tests with direction defined as Gene2 vs Gene1
 
-    SciPy defines its alternative on ``x - y``. The public alternatives here
-    deliberately follow the more readable figure interpretation instead:
-    ``"greater"`` means Gene2 > Gene1, while ``"less"`` means Gene2 < Gene1.
+    Reverse the alternative for SciPy, which tests Gene1 minus Gene2.
     """
 
     if values.ndim != 2 or values.shape[1] != len(genes):
@@ -1634,7 +1580,7 @@ def _paired_wilcoxon_tests(
         )
 
     result = pd.DataFrame.from_records(records)
-    # Apply Holm correction in ranked order, then restore the order of gene pairs.
+    # Apply Holm within this quantity and restore gene-pair order
     p_values = result["p_value"].to_numpy(dtype=float)
     order = np.argsort(p_values)
     ordered = p_values[order]
@@ -1657,13 +1603,11 @@ def _annotate_pairwise_tests(
     y_position: float = 0.97,
     stacked_single: bool = False,
 ) -> None:
-    """Write a compact two-line paired-test result in the upper-right."""
+    """Write the paired test and p-value in the upper-right"""
 
     if tests.empty:
         return
-    # Keep the existing private-call signature for compatibility. Directional
-    # hypotheses remain in ``tests``; figures intentionally report only the
-    # test family, sidedness, and p-value.
+    # Preserve the drawing signature for existing callers
     _ = genes, gene_labels, stacked_single
     multiple_tests = len(tests) > 1
     alternatives = set(tests["alternative"])
@@ -1715,7 +1659,7 @@ def _draw_paired_boxplot(
     *,
     show_species_lines: bool,
 ) -> None:
-    """Draw all matched trajectories behind compact, journal-style boxes."""
+    """Draw matched trajectories behind the boxplots"""
 
     x = np.arange(len(genes), dtype=float)
     if show_species_lines:
@@ -1763,11 +1707,7 @@ def _style_paired_axis(ax: Axes) -> None:
 
 
 def _normalise_genes(genes: Sequence[str]) -> tuple[str, ...]:
-    """Validate a gene selection and force it into canonical mtDNA order.
-
-    Callers may list genes in any order; every figure, table, and ordered test
-    then uses the fixed rCRS order from :mod:`mtdna`.
-    """
+    """Validate the gene selection and return it in canonical rCRS order"""
 
     ordered_genes = tuple(genes)
     if not 2 <= len(ordered_genes) <= 5:

@@ -1,8 +1,4 @@
-"""Run mSigAct signature assignment for all gene spectra.
-
-mSigAct is an R package, so this script prepares the input data and calls the R script.
-
-Usage:
+"""Combine branch matrices and run mSigAct in R.
   python 2_run_msigact.py [--force]
 """
 

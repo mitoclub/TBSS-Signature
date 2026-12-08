@@ -12,7 +12,7 @@ if str(_REPOSITORY_ROOT) not in sys.path:
 
 from mtdna import MAJOR_ARC_HEAVY_STRAND
 
-# COX1 -> CytB in canonical rCRS order, defined once in ../mtdna.py.
+# COX1 through CytB in rCRS order
 TARGET_GENES = MAJOR_ARC_HEAVY_STRAND
 
 

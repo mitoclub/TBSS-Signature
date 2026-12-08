@@ -1,17 +1,8 @@
-"""Run the whole COSMIC signature substage on any platform.
+"""Run SigProfilerAssignment and mSigAct in order.
 
     python run_all.py [--force]
 
-Steps, in order:
-
-1. ``1_run_sigprofiler.py`` prepares the SBS96 inputs and runs
-   SigProfilerAssignment;
-2. ``2_run_msigact.py`` builds the mSigAct input and calls ``run_msigact.R``
-   through ``Rscript``.
-
-Both steps run with the interpreter that started this script, so activating the
-substage virtual environment first is enough.  ``Rscript`` must be on PATH;
-install the R packages once with ``Rscript install_r_dependencies.R``.
+Both steps use this Python environment. Rscript must be on PATH.
 """
 
 from __future__ import annotations

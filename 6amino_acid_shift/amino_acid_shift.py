@@ -1,9 +1,4 @@
-"""Minimal sequence-QC helpers for the MIDORI2 amino-acid ratio analysis.
-
-All statistical analysis intentionally lives in ``AminoAcidShift.ipynb``.
-This module contains only constants, vertebrate mitochondrial translation,
-and validation of the paired nucleotide/protein records supplied by MIDORI2.
-"""
+"""Translate and check MIDORI2 CDS/protein pairs for ``AminoAcidShift.ipynb``"""
 
 from __future__ import annotations
 
@@ -11,7 +6,7 @@ import pandas as pd
 
 from utils import TARGET_GENES
 
-# Broad mammalian protein-length screens. MIDORI calls ATP6/ATP8 A6/A8.
+# Use MIDORI identifiers A6 and A8 for ATP6 and ATP8
 PROTEIN_LENGTH_BOUNDS = {
     "CO1": (450, 550),
     "CO2": (200, 300),
@@ -25,7 +20,7 @@ PROTEIN_LENGTH_BOUNDS = {
     "Cytb": (330, 420),
 }
 
-# Vertebrate mitochondrial genetic code (NCBI translation table 2).
+# NCBI vertebrate mitochondrial translation table 2
 TABLE2 = {
     "TTT": "F", "TTC": "F", "TTA": "L", "TTG": "L",
     "TCT": "S", "TCC": "S", "TCA": "S", "TCG": "S",

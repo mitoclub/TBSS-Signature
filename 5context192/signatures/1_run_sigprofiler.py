@@ -1,6 +1,4 @@
-"""Run COSMIC v3.3 assignment with SigProfilerAssignment for all gene spectra.
-
-Usage:
+"""Fit COSMIC v3.3 signatures with SigProfilerAssignment.
     python 1_run_sigprofiler.py
 """
 
@@ -85,7 +83,7 @@ if __name__ == "__main__":
     if not per_species.eq(len(genes)).all():
         raise ValueError("The signature cohort must contain every requested gene per species")
 
-    # Average complete spectra with the same weight for every species.
+    # Give each matched species equal weight
     mean_long = (
         data.groupby(["Gene", "Mut"], sort=False, observed=True)["MutSpec"]
         .mean()
@@ -99,7 +97,7 @@ if __name__ == "__main__":
     if not np.allclose(sums.to_numpy(), 1.0, atol=1e-8, rtol=0):
         raise ValueError("Mean gene SBS192 profiles must sum to one")
 
-    # Assign complementary contexts to the same SBS96 class, then build each branch.
+    # Fold complementary contexts into SBS96 before making the variants
     low = collapse_selected_components(mean_long, LOW_TRANSITIONS, genes=genes)
     high = collapse_selected_components(mean_long, HIGH_TRANSITIONS, genes=genes)
     transversions = (
@@ -118,7 +116,7 @@ if __name__ == "__main__":
             if not np.isfinite(spectrum.to_numpy()).all() or spectrum.lt(0).any().any():
                 raise ValueError(f"Invalid values in {branch}")
 
-    # Renormalize against uppercase GRCh37 trinucleotide counts.
+    # Rescale using uppercase GRCh37 trinucleotide counts
     triplet_counts_path = HERE / "reference" / "triplet_counts_GRCh37_upper.json"
     counts = json.loads(triplet_counts_path.read_text(encoding="utf-8"))
     expected = {f"{a}{b}{c}" for a in BASE_ORDER for b in BASE_ORDER for c in BASE_ORDER}
@@ -237,7 +235,6 @@ if __name__ == "__main__":
         if not activities_path.is_file() or not stats_path.is_file():
             raise FileNotFoundError(f"Incomplete results for {branch}: {solution}")
 
-        # Parse activities
         wide = pd.read_csv(activities_path, sep="\t", index_col=0)
         wide.index = wide.index.astype(str)
         wide.index.name = "Sample"
@@ -255,7 +252,6 @@ if __name__ == "__main__":
         ).fillna(0.0)
         activity_frames.append(long)
 
-        # Parse quality stats
         stats = pd.read_csv(stats_path, sep="\t")
         sample_column = "Sample Names" if "Sample Names" in stats.columns else stats.columns[0]
         stats = stats.rename(columns={sample_column: "Sample"})
@@ -270,7 +266,7 @@ if __name__ == "__main__":
     activities = activities.loc[activities["Activity"].gt(0)].reset_index(drop=True)
     quality = pd.concat(quality_frames, ignore_index=True)
 
-    # Calculate priors
+    # Pool activities and round proportions for the mSigAct priors
     signature_totals = activities.groupby("Signature", as_index=False)["Activity"].sum()
     total_activity = signature_totals["Activity"].sum()
     if total_activity <= 0:

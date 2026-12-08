@@ -1,12 +1,4 @@
-"""Verify the stage-7 position contract, single-model fits, aggregation, and outputs.
-
-Plain checks in the style of the other verifiers: no test framework and no
-network access.  Synthetic data only exercise the code.  The real stage-6 table
-is checked for its contracts, never for the direction of any slope.  The
-notebook's own QC, model-table, and aggregation functions are executed here on
-a real subset and on synthetic slopes, so the checks cover the code that
-produced the saved results.
-"""
+"""Check stage-7 codon mapping, synthetic fits and the saved notebook outputs"""
 
 from __future__ import annotations
 
@@ -28,7 +20,7 @@ for directory in (ROOT, STAGE):
     if str(directory) not in sys.path:
         sys.path.insert(0, str(directory))
 
-import amino_acid_gradient as gradient  # noqa: E402  (also puts stage 6 on sys.path)
+import amino_acid_gradient as gradient  # noqa: E402
 from mtdna import MAJOR_ARC_HEAVY_STRAND, canonical_order  # noqa: E402
 
 SEQUENCE_TABLE = ROOT / "6amino_acid_shift" / "data" / "derived_midori" / "midori_gene_sequences.csv.gz"
@@ -57,7 +49,7 @@ RESULT_TABLES = (
 SUBSET_TAXA = 12
 
 
-# ------------------------------------------------------------ positions
+# Position checks
 def check_codon_categories() -> None:
     """Leu(TTA/TTG) needs both the residue L and a TTA/TTG codon."""
 
@@ -115,7 +107,7 @@ def check_masking() -> None:
         assert gradient.category_indicator(positions, category)[2] == 0
 
 
-# --------------------------------------------------------------- models
+# Model checks
 def check_intercept_and_curve() -> None:
     """An explicit intercept, and two coefficients that redraw the MLE curve."""
 
@@ -124,10 +116,10 @@ def check_intercept_and_curve() -> None:
     y = (rng.random(x.size) < 0.05).astype(float)
     fit = gradient.fit_position_model(x, y)
     assert fit["fit_status"] == "estimable" and fit["eligible_for_aggregation"]
-    # A flat profile far from p = 0.5 needs the intercept, not the slope.
+    # Check the intercept against the flat-profile baseline
     assert abs(fit["intercept"] - np.log(y.mean() / (1 - y.mean()))) < 0.3
     assert abs(fit["beta"]) < 4 * fit["standard_error"]
-    # expit(intercept + beta * x) satisfies both score equations of the MLE.
+    # The fitted curve satisfies both score equations
     curve = expit(fit["intercept"] + fit["beta"] * x)
     assert abs(np.sum(y - curve)) < 1e-3
     assert abs(np.sum(x * (y - curve))) < 1e-3
@@ -190,7 +182,7 @@ def check_diagnostic_statuses() -> None:
     assert mirrored["fit_status"] == "rare_events"
 
 
-# ------------------------------------------------------------ real input
+# Real input checks
 def check_real_input() -> tuple[pd.DataFrame, dict[str, int]]:
     """Contracts of the stage-6 table and of every record's codon mapping."""
 
@@ -257,7 +249,7 @@ def check_real_input() -> tuple[pd.DataFrame, dict[str, int]]:
     return sequences, facts
 
 
-# --------------------------------------------------------- notebook code
+# Notebook function checks
 def check_model_table(functions: dict[str, object], sequences: pd.DataFrame) -> None:
     """One row per planned model on a real subset; excluded records keep their rows."""
 
@@ -300,7 +292,7 @@ def check_model_table(functions: dict[str, object], sequences: pd.DataFrame) -> 
 def check_aggregation(functions: dict[str, object]) -> None:
     """Denominators, equal taxon weights, and explicit gene coverage."""
 
-    # Four taxa with two genes, ten genes, no eligible slopes, and one zero slope.
+    # Cover partial, complete and empty gene panels and a zero slope
     eligible = {
         "1": {"CO2": 3.0, "CO1": 1.0},
         "2": {gene: -1.0 for gene in GENES},
@@ -334,7 +326,7 @@ def check_aggregation(functions: dict[str, object]) -> None:
     means = between.loc[("Asn", "taxon means")]
     assert means["n_planned"] == 4 and means["n_eligible"] == 3
     assert np.isclose(means["share_not_eligible"], 1 / 4)
-    # Equal taxon weights: mean of 2, -1, and 0, not of the 13 gene slopes.
+    # Each taxon counts once regardless of the number of slopes
     assert np.isclose(means["mean"], 1 / 3) and means["median"] == 0.0
     assert np.isclose(means["share_positive"], 1 / 3) and np.isclose(means["share_zero"], 1 / 3)
     lys = between.loc[("Lys", "taxon means")]
@@ -368,7 +360,7 @@ def check_aggregation(functions: dict[str, object]) -> None:
         raise AssertionError("describe_coefficients must reject non-eligible (NaN) slopes")
 
 
-# ------------------------------------------------- saved notebook and figures
+# Saved notebook and figure checks
 def check_notebook(notebook: dict, facts: dict[str, int]) -> None:
     """Executed top to bottom in one fresh kernel, without errors, on the current input."""
 
@@ -440,7 +432,7 @@ def main() -> None:
     sequences, facts = check_real_input()
 
     notebook = json.loads(NOTEBOOK.read_text(encoding="utf-8"))
-    # Execute the notebook's definitions against small test inputs.
+    # Load the notebook functions for targeted checks
     sources = ["".join(cell["source"]) for cell in notebook["cells"] if cell["cell_type"] == "code"]
     functions: dict[str, object] = {"np": np, "pd": pd, "Counter": Counter}
     functions.update({name: getattr(gradient, name) for name in gradient.__all__})

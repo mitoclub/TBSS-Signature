@@ -131,3 +131,40 @@ The `figures/` folder contains:
 - The bootstrap preserves matched species but does not model phylogenetic
   relatedness. Results should therefore be interpreted as descriptive, not
   causal.
+
+## Within-gene pilot
+
+Run from the repository root with `python 4tsss_gradient/within_gene_pilot.py`.
+The pilot uses the same 52 mammals and compares the first and last thirds of
+each alignment. It bins intact codons by their fractional alignment position.
+The bins can differ in size by one codon.
+
+For each species and window, sum the NeMu `ProbaMut` weights. The script
+reproduces the published whole-gene `Observed` values before binning and uses
+the same heavy-strand convention as the main analysis. Compare the share
+of `C>T` in `C>T + G>A` and of `A>G` in `A>G + T>C`. Each species contributes
+one late-minus-early difference when both shares are defined.
+
+The sensitivity checks use halves, fourfold-degenerate sites, a minimum total
+event weight of two in each endpoint window, and omission of each taxonomic
+order in turn. The fourfold analysis also compares each transition with
+transversions from the same ancestral base. These checks use different
+denominators and, where events are sparse, different subsets of species.
+The intervals bootstrap paired differences by species and are descriptive.
+
+For COX1, the main estimates were +0.57 percentage points for `C>T` and
+−3.98 for `A>G`, with both intervals spanning zero. The +9.59 point increase
+for COX1 `C>T` at fourfold sites weakened when using halves or requiring more
+event weight. COX3 and CytB show increases in different site sets for
+`A>G`. The pilot shows gene- and site-set-specific patterns.
+
+Window coordinates refer to alignment columns. The measures are conditional
+on reconstructed events. A test of substitution frequency along DssH needs
+mapping to mitochondrial positions and window-specific opportunities from
+the source nucleotide alignments. The source study's opportunity tables
+aggregate over each full species/gene alignment.
+[Source methods](https://github.com/mitoclub/mtdna-192component-mutspec-chordata/tree/main/1data_derivation)
+
+- [Summary and sensitivity checks](data/within_gene_pilot_summary.csv)
+- [Per-species window weights and shares](data/within_gene_pilot_windows.csv)
+- [Figure for the first and last thirds](figures/within_gene_pilot.png)

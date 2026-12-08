@@ -1,9 +1,4 @@
-"""Extract paired mammalian major-arc H-strand genes from MIDORI2.
-
-This module is intentionally limited to data acquisition, deterministic record
-selection, and sequence QC. Statistical analyses and figures live in
-``AminoAcidShift.ipynb``.
-"""
+"""Extract and check mammalian Major Arc CDS/protein pairs from MIDORI2"""
 
 from __future__ import annotations
 
@@ -416,7 +411,7 @@ def retrieve_midori_sequences(
         progress,
     )
 
-    # Choose each taxon's most common name, resolving ties alphabetically.
+    # Resolve ties between equally frequent taxon names alphabetically
     canonical_names = {
         taxid: min(names_by_taxid[taxid].items(), key=lambda item: (-item[1], item[0]))[0]
         for taxid in complete_taxids
@@ -536,10 +531,7 @@ def run_midori_analysis(
             "n_taxa_final_paired_qc": len(analysis_species),
         }
     )
-    # Kept in memory for backwards compatibility with early copies of the
-    # notebook, which display ``results['attrition']``.  This compact view is
-    # not written as another derived table and does not restore the removed
-    # availability/attrition figures.
+    # Keep attrition in memory for older notebook copies
     attrition = pd.DataFrame(
         {
             "selection_step": [

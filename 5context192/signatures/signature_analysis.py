@@ -53,7 +53,7 @@ def collapse_selected_components(
         parsed = parse_context_mutation(row.Mut)
         if parsed.central_substitution not in substitutions:
             continue
-        # Merge complementary contexts into the COSMIC C/T-centred convention.
+        # COSMIC SBS96 uses C and T as reference bases
         canonical = row.Mut if parsed.reference in "CT" else reverse_complement_context(parsed)
         if canonical not in SBS96_ORDER:
             raise ValueError(f"Could not map {row.Mut!r} to a canonical SBS96 context")

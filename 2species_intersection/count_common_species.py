@@ -1,13 +1,7 @@
-"""Count species shared by every gene combination in the spectrum dataset.
+"""Count species with valid 12-component spectra for each gene combination
 
-The script uses the ready 12-component mutation spectra rather than raw sequence
-metadata.  This matters because a species can have a sequence for a gene while
-still lacking a mutation spectrum that can be used in the downstream comparison.
-
-By default, inclusive intersections are calculated for ``Mammalia`` only.
-"Inclusive" means that a species shared by four genes is also counted in each
-relevant pair and triple.  This is the sample size needed when a particular
-combination is analysed.
+The default scope is Mammalia. Intersections are inclusive, so a species
+shared by four genes also contributes to each subset of those genes.
 """
 
 from __future__ import annotations
@@ -51,13 +45,7 @@ def load_gene_species_profiles(
     input_path: Path,
     taxonomic_class: str | None = DEFAULT_TAXONOMIC_CLASS,
 ) -> pd.DataFrame:
-    """Return one row per gene/species profile in the requested scope.
-
-    Gene and species identifiers are matched exactly as stored in the spectrum
-    file.  We intentionally do not replace underscores, change case, or merge
-    names because that could conflate distinct identifiers without a taxonomy
-    reconciliation table.
-    """
+    """Return validated gene/species profiles with their original identifiers"""
 
     spectra = pd.read_csv(
         input_path,
@@ -118,9 +106,7 @@ def load_gene_species_profiles(
     if not np.allclose(profile_sums.to_numpy(), 1.0, rtol=0, atol=1e-8):
         raise ValueError("MutSpec must sum to one in every Gene/Species profile")
 
-    # A spectrum contains one row per mutation type.  Dropping duplicates here
-    # reduces it to the presence/absence table needed for set intersections.
-    # Class is retained so the Mammalia-only scope remains auditable.
+    # Retain the source class so the selected taxonomic scope can be verified
     return (
         selected_spectra[["Gene", "Species", "Class"]]
         .drop_duplicates()
@@ -129,7 +115,7 @@ def load_gene_species_profiles(
 
 
 def build_species_sets(profiles: pd.DataFrame) -> dict[str, set[str]]:
-    """Map every gene to the species for which a spectrum is available."""
+    """Map each gene to the species with a usable spectrum"""
 
     return {
         gene: set(group["Species"])
@@ -141,7 +127,7 @@ def count_intersections(
     species_by_gene: dict[str, set[str]],
     max_combination_size: int = 4,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Build inclusive intersection counts and a long table of their members."""
+    """Return inclusive intersection counts and their species members"""
 
     genes = sorted(species_by_gene)
     largest_size = min(max_combination_size, len(genes))
@@ -172,8 +158,6 @@ def count_intersections(
                 }
             )
 
-            # Keeping the member table makes every reported count auditable and
-            # lets downstream analyses select exactly the same matched species.
             member_records.extend(
                 {
                     "combination_size": size,
@@ -201,7 +185,7 @@ def count_intersections(
 
 
 def make_gene_summary(species_by_gene: dict[str, set[str]]) -> pd.DataFrame:
-    """Summarise how many usable species are available for each gene."""
+    """Count species with usable spectra for each gene"""
 
     return pd.DataFrame(
         {
@@ -276,7 +260,7 @@ if __name__ == "__main__":
     )
 
     try:
-        # Forward slashes so the saved tables are identical on every platform.
+        # Use forward slashes for platform-independent CSVs
         source_label = input_path.relative_to(PROJECT_ROOT).as_posix()
     except ValueError:
         source_label = input_path.as_posix()

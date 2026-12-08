@@ -1,23 +1,4 @@
-"""Canonical mitochondrial gene order, coordinates, and names for every stage.
-
-The project uses one canonical mitochondrial gene order, based on the
-human rCRS. Stages import the order, display names and coordinates as needed:
-
-* stages 2-5 analyse the ``MutSpec`` tables, which contain ``CO1``, ``CO3``,
-  ``Cytb``, and ``ND2``;
-* stages 6-7 analyse MIDORI2 records for the ten heavy-strand Major Arc genes.
-
-Both naming systems use the same keys, so one table serves both.  Coordinates
-are human rCRS (NC_012920.1) positions applied as a common positional scale;
-they are not species-specific measurements.
-
-Import it from any stage directory or the repository root::
-
-    import sys
-    from pathlib import Path
-    sys.path.insert(0, str(REPOSITORY_ROOT))
-    from mtdna import MAJOR_ARC_HEAVY_STRAND, canonical_order, gene_metadata_frame
-"""
+"""Mitochondrial gene metadata on the shared human rCRS scale (NC_012920.1)"""
 
 from __future__ import annotations
 
@@ -25,15 +6,15 @@ from dataclasses import dataclass
 from typing import Iterable
 
 MTDNA_LENGTH = 16_569
-"""Length of the human rCRS mitochondrial genome in base pairs."""
+"""Human rCRS genome length in base pairs"""
 
 ORIL_START = 5_730
-"""First rCRS position of the light-strand origin of replication."""
+"""First rCRS position of the light-strand origin"""
 
 
 @dataclass(frozen=True)
 class MitochondrialGene:
-    """One protein-coding gene in the human rCRS reference."""
+    """One protein-coding gene in the human rCRS reference"""
 
     key: str
     display: str
@@ -57,7 +38,7 @@ MTDNA_GENES: tuple[MitochondrialGene, ...] = (
     MitochondrialGene("ND6", "ND6", 14_149, 14_673, "L"),
     MitochondrialGene("Cytb", "CytB", 14_747, 15_887, "H"),
 )
-"""The 13 protein-coding genes in ascending rCRS start order."""
+"""The 13 protein-coding genes in rCRS start order"""
 
 GENES_BY_KEY = {gene.key: gene for gene in MTDNA_GENES}
 
@@ -70,15 +51,9 @@ MAJOR_ARC_HEAVY_STRAND: tuple[str, ...] = tuple(
     for gene in MTDNA_GENES
     if gene.strand == "H" and gene.start >= ORIL_START
 )
-"""COX1 to CytB: the ten heavy-strand genes analysed in stage 6.
+"""The ten heavy-strand Major Arc genes downstream of OriL"""
 
-ND6 lies in the same physical interval but is encoded on the light strand.
-ND1 and ND2 lie upstream of OriL and are outside this Major Arc definition.
-"""
-
-# Ten-gene Major Arc palette used by stage 6.  Stages 3-5 keep their own
-# three-gene palette in ``mutation_comparison.py`` so their published figures
-# do not change colour.
+# Major Arc palette for the MIDORI2 figures
 MAJOR_ARC_GENE_COLORS: dict[str, str] = {
     "ND1": "#B07AA1",
     "ND2": "#CC79A7",
@@ -97,12 +72,7 @@ MAJOR_ARC_GENE_COLORS: dict[str, str] = {
 
 
 def canonical_order(genes: Iterable[str]) -> tuple[str, ...]:
-    """Sort gene keys into canonical rCRS order.
-
-    Any selection of genes is reordered the same way regardless of how it was
-    typed, so figures, tables, and ordered trend tests cannot silently depend on
-    the order used in a notebook.  Duplicates and unknown keys are rejected.
-    """
+    """Sort known, unique gene keys by rCRS position"""
 
     selected = tuple(genes)
     if len(set(selected)) != len(selected):
@@ -117,13 +87,7 @@ def canonical_order(genes: Iterable[str]) -> tuple[str, ...]:
 
 
 def gene_metadata_frame(genes: Iterable[str], *, plot_label: bool = False):
-    """Build the canonical positional metadata table used by stages 4 and 5.
-
-    The genes are always returned in canonical rCRS order.  ``plot_label`` adds
-    the two-line axis label used by the stage-4 figures.
-    The DssH scale is linear and unwrapped. ND1 and ND2 have negative values
-    upstream of OriL, and CytB exceeds one.
-    """
+    """Build an ordered table of rCRS positions and DssH, with optional axis labels"""
 
     import pandas as pd
 
@@ -142,6 +106,7 @@ def gene_metadata_frame(genes: Iterable[str], *, plot_label: bool = False):
         }
     )
     frame["rCRS_midpoint"] = (frame["rCRS_start"] + frame["rCRS_end"]) / 2
+    # The unwrapped proxy can exceed 1 and is negative upstream of OriL
     frame["dssh_proxy"] = 2 * (frame["rCRS_midpoint"] - ORIL_START) / MTDNA_LENGTH
     if plot_label:
         frame["plot_label"] = (

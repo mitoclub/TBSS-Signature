@@ -1,19 +1,7 @@
-"""Reusable analysis helpers for matched 192-component mutation spectra.
+"""Analysis helpers for matched SBS192 spectra.
 
-The source spectra use labels such as ``A[C>T]G``: the two outside bases are
-the immediate neighbours and the substitution is inside brackets.  Functions
-in this module keep the complete 192-component normalization explicit.  In
-particular, summing the 16 context weights for a central substitution is a
-useful *marginal of the 192-component model*, but it must not be presented as
-the independently derived 12-component spectrum.
-
-All bootstrap intervals resample whole species.  For complete matched spectra,
-one species draw is shared by every gene and all 192 components in a replicate,
-so profile covariance and mean-spectrum normalization are preserved.
-``weighting='species'`` gives every species the same weight.
-``weighting='equal_class'`` first estimates a quantity within each represented
-vertebrate class and then averages those class estimates equally; this is a
-sensitivity analysis, not a phylogenetic correction.
+Joint species bootstrap draws preserve pairing across genes and contexts.
+Equal-class weighting averages class estimates with equal weight.
 """
 
 from __future__ import annotations
@@ -51,9 +39,7 @@ SBS12_ORDER = (
     "T>G",
 )
 
-# PyMutSpec's ``ordered_sbs192_kp`` groups strand-complementary substitutions
-# next to one another.  The paired order and colors below reproduce the visual
-# grammar used by the reference mtdna-192component-mutspec-chordata project.
+# Follow PyMutSpec's paired order and colors for complementary substitutions
 PAIRED_SBS12_ORDER = (
     "C>A",
     "G>T",
@@ -87,9 +73,7 @@ SBS12_COLOR_MAPPING = {
 _COSMIC_SBS6 = frozenset(("C>A", "C>G", "C>T", "T>A", "T>C", "T>G"))
 _COMPLEMENT = str.maketrans("ACGT", "TGCA")
 
-# The second member of each pair is ordered by the reverse-complemented
-# context, as in PyMutSpec.  This aligns mirrored contexts across paired
-# substitution blocks instead of sorting every block independently.
+# Align paired blocks by reverse-complementing the flanks in the second block
 PAIRED_CONTEXT192_ORDER = tuple(
     (
         f"{left}[{substitution}]{right}"
@@ -184,11 +168,9 @@ def annotate_context_qc(
 ) -> pd.DataFrame:
     """Annotate expected-opportunity and observed-event states.
 
-    Missing ``Observed`` values in the supplied spectra encode zero inferred
-    events and are therefore grouped with explicit zeros.  They remain missing
-    in the original column.  ``Expected == 0`` is labelled as no expected
-    opportunity under this synonymous-site derivation; it is not evidence that
-    the biochemical mutation itself is impossible.
+    Classify missing Observed values as zero inferred events and keep the
+    original values. Zero Expected means no synonymous opportunity in the
+    source model.
     """
 
     missing = {expected_col, observed_col}.difference(data.columns)
@@ -251,9 +233,8 @@ def validate_matched_context192(
 ) -> None:
     """Validate exact, normalized, all-gene matched 192-component profiles.
 
-    Validation distinguishes rows with no expected synonymous opportunity from
-    rows that have opportunity but no inferred observed event.  Both should
-    have zero ``MutSpec``, but they have different interpretations.
+    Require zero MutSpec when either expected opportunities or inferred
+    events are absent.
     """
 
     ordered_genes = _normalise_genes(genes)
@@ -416,17 +397,10 @@ def summarize_context_components(
 ) -> pd.DataFrame:
     """Summarize context components with species-bootstrap intervals.
 
-    With ``require_complete_profiles=True`` (the default), the input must pass
-    exact 192-profile validation.  One matched-species sample is then drawn per
-    bootstrap replicate and reused for every selected gene and context.  This
-    preserves covariance across the 192 components and across matched genes;
-    for mean complete spectra, every bootstrap spectrum still sums to one.
-
-    Set ``require_complete_profiles=False`` for a deliberate incomplete subset
-    such as ``Expected > 0`` opportunity-normalized O/E rows.  Because the
-    available species can then differ by component, each gene/context group is
-    bootstrapped independently and its own ``n_species`` is reported.  Missing
-    rows are never converted to zero.
+    Complete profiles share one species draw per replicate across all genes
+    and contexts. Mean complete spectra retain a unit sum. For incomplete
+    profiles, draw species separately for each gene and context and report
+    the available sample size.
     """
 
     ordered_genes = _normalise_genes(genes)
@@ -514,7 +488,7 @@ def summarize_context_components(
         joint_bootstrap = np.empty(
             (n_boot, len(ordered_genes), len(selected_contexts)), dtype=float
         )
-        # Draw in batches to limit memory use while resampling complete species profiles.
+        # Batch profile draws to limit memory use
         chunk_size = 50
         if weighting == "species":
             joint_estimate = estimate_function(cube, axis=0)
@@ -665,11 +639,9 @@ def summarize_context_tsss_slopes(
 ) -> pd.DataFrame:
     """Summarize within-species context slopes along a numeric DssH proxy.
 
-    A slope is first calculated within each species across the selected genes.
-    Species are then bootstrapped either together or within class.  The
-    centered-bootstrap p-value and BH q-value are descriptive screening tools;
-    they do not account for phylogeny, linkage among contexts, or uncertainty in
-    the fixed DssH proxy.
+    Fit slopes within each species, then resample species together or within
+    classes. The exploratory p-values and BH q-values leave phylogeny and
+    uncertainty in the fixed DssH proxy unmodeled.
     """
 
     ordered_genes = _normalise_genes(genes)
@@ -712,7 +684,6 @@ def summarize_context_tsss_slopes(
     if prepared.empty:
         raise ValueError("No rows remain for the selected contexts")
 
-    # Validate the fixed gene positions before estimating slopes.
     required = {gene_col, tsss_col}
     if label_col is not None:
         required.add(label_col)
@@ -828,7 +799,7 @@ def summarize_context_tsss_slopes(
         raise ValueError(
             "No selected context has enough species with values for every gene"
         )
-    # Benjamini-Hochberg adjustment across the selected contexts.
+    # Apply Benjamini-Hochberg across the selected contexts
     p_values = result["bootstrap_p_two_sided"].to_numpy(dtype=float)
     if p_values.ndim != 1 or not np.isfinite(p_values).all():
         raise ValueError("p-values must be a finite one-dimensional array")

@@ -1,21 +1,4 @@
-"""Residue positions and one logistic position model for stage 7.
-
-Stage 7 asks whether six amino-acid categories become more or less frequent
-from the N- to the C-terminus inside each mitochondrial protein.  This module
-does only the two steps that ``verify_gradient.py`` must check independently of
-the notebook:
-
-1. ``sequence_positions`` maps every residue of a validated stage-6 CDS/protein
-   pair to its own codon and to the normalised position
-   ``x = (i - 1) / (L - 1)``;
-2. ``fit_position_model`` fits ``logit P(y = 1 | x) = beta_0 + beta_1 * x`` for
-   one category in one sequence and classifies the fit.
-
-The statistical setup, aggregation, and figures live in
-``AminoAcidGradient.ipynb``.  The genetic code is not repeated here:
-translation table 2 and its start rule come from the stage-6 module
-``amino_acid_shift``.
-"""
+"""Map codons to residues and fit individual position models in stage 7"""
 
 from __future__ import annotations
 
@@ -72,12 +55,7 @@ FIT_STATUSES = ("estimable", "rare_events", "not_estimable", "fit_failed")
 
 @dataclass(frozen=True)
 class SequencePositions:
-    """One protein residue per row, with its codon and original coordinate.
-
-    Arrays have length ``protein_length``: masked residues keep their place,
-    so ``x[valid]`` are the original coordinates of the valid residues.  The
-    terminal stop codon or the incomplete stop fragment is never a position.
-    """
+    """Per-residue arrays retain masked coordinates and exclude terminal stops"""
 
     protein_length: int
     residues: np.ndarray
@@ -117,14 +95,10 @@ def sequence_positions(
     apply_start_rule: bool = True,
     paired_protein: str | None = None,
 ) -> SequencePositions:
-    """Pair the ``L`` residues of a protein with the first ``L`` codons.
+    """Map the first ``L`` codons of the already framed CDS to the protein.
 
-    ``coding_cds_sequence`` must already start at the selected reading frame
-    (stage 6 stores it that way), so ``codon_start`` is not applied again.  The
-    record is usable only when those codons reproduce the protein under table 2
-    with the record's start rule, the optional paired protein agrees, and the
-    remaining terminal material is empty, a complete stop codon, or ``T``/``TA``.
-    Residues ``X`` and codons with non-ACGT bases are masked, not removed.
+    Check translation against the protein and optional paired record. Allow a
+    trailing stop or ``T``/``TA`` and mask ambiguous positions in place.
     """
 
     coding = str(coding_cds_sequence).strip().upper()
@@ -182,11 +156,7 @@ def sequence_positions(
 
 
 def category_indicator(positions: SequencePositions, category: str) -> np.ndarray:
-    """Binary event vector (int8) of one category over all ``L`` positions.
-
-    Masked positions get 0 here; callers must still drop them with
-    ``positions.valid``, which is shared by all six categories.
-    """
+    """Return an int8 indicator over all residues. Subset by ``positions.valid``"""
 
     residue, codons = AMINO_ACID_CATEGORIES[category]
     hit = positions.residues == residue
@@ -196,14 +166,10 @@ def category_indicator(positions: SequencePositions, category: str) -> np.ndarra
 
 
 def detect_separation(x: np.ndarray, y: np.ndarray) -> tuple[str, str]:
-    """Return ``(kind, side)`` of a separation of binary ``y`` along ``x``.
+    """Return the type of separation and the end occupied by targets.
 
-    With an intercept and one covariate, the maximum-likelihood estimate exists
-    exactly when the target and non-target position ranges overlap.  ``kind`` is
-    ``'complete'`` when every target position lies strictly beyond every other
-    position and ``'quasi_complete'`` when the ranges touch only at tied ``x``.
-    ``side`` names the protein end held by the targets: ``'C-terminal'`` (the
-    slope would diverge to +inf) or ``'N-terminal'`` (to -inf).
+    Disjoint position ranges imply complete separation. Ranges that meet at a
+    tied boundary imply quasi-complete separation.
     """
 
     targets = x[y == 1]
@@ -255,27 +221,11 @@ def fit_position_model(
     *,
     min_events: int = MIN_EVENTS_PER_CLASS,
 ) -> dict[str, object]:
-    """Fit ``logit P(y = 1 | x) = intercept + beta * x`` by ordinary MLE.
+    """Fit an intercept and slope by binomial MLE on valid sequence positions.
 
-    ``x`` and ``y`` hold the valid positions of one sequence only.  The design
-    matrix carries an explicit column of ones, so ``intercept`` and ``beta`` are
-    enough to redraw the fitted curve ``expit(intercept + beta * x)``.
-
-    Status rules, applied in this order and independent of the slope's sign or
-    p-value:
-
-    * ``not_estimable`` before fitting: fewer than two distinct positions, no
-      target event, or no non-target position;
-    * ``not_estimable`` after fitting: complete or quasi-complete separation
-      along ``x`` (the MLE does not exist, whatever ``converged`` says);
-    * ``fit_failed``: an exception, no convergence, a non-finite coefficient or
-      covariance, any statsmodels or numerical warning, or a fitted probability
-      numerically 0 or 1;
-    * ``rare_events``: a valid MLE from fewer than ``min_events`` targets or
-      non-targets; its numbers are kept but it is not aggregated;
-    * ``estimable``: everything else, the only status eligible for aggregation.
-
-    Coefficients of ``not_estimable`` and ``fit_failed`` fits are NaN.
+    Return diagnostics for every fit. Separation gives missing coefficients
+    even when IRLS converges. Valid slopes with fewer than ``min_events`` in
+    either class are retained for diagnostics only.
     """
 
     x = np.asarray(x, dtype=float)
@@ -318,7 +268,7 @@ def fit_position_model(
             mu = np.asarray(fitted.mu, dtype=float)
             converged = bool(fitted.converged)
             iterations = int(fitted.fit_history["iteration"])
-        except Exception as fit_error:  # recorded as a fit failure, not raised
+        except Exception as fit_error:  # Preserve the failure in the result row
             error = fit_error
     diagnostic = [item for item in caught if not issubclass(item.category, BENIGN_WARNINGS)]
 
