@@ -62,14 +62,14 @@ Removing the normalization changes the reading of the weaker components. Under
 `Observed / Expected` both are positive (+0.084 and +0.046). CytB carries more
 of every component than COX1, but disproportionately more `C>T` and `A>G`.
 
-The upper-right annotation reports a paired Wilcoxon signed-rank test because
-the same species are measured for every gene; Mann--Whitney U would be an
-unpaired test and is therefore not used. Directions are specified before the
-test and describe Gene2 relative to Gene1: the current notebook tests
-`CytB > COX1` for both ratios and `C>T`, and `CytB < COX1` for `G>A`. With more
-than two selected genes, all gene pairs are tested and displayed p-values use
-Holm correction within each plotted quantity. A numerical underflow is shown as
-an inequality rather than `p = 0`.
+The difference table reports two-sided paired Wilcoxon signed-rank tests.
+Holm correction covers the family of 12 substitution tests for the selected
+gene pair, including the substitutions outside the zoomed panel.
+
+The ratio and single-substitution boxplots use prespecified directions.
+The notebook tests `CytB > COX1` for both ratios and `C>T`, and `CytB < COX1`
+for `G>A`. With more than two genes, Holm correction covers all gene pairs
+within each plotted quantity. A numerical underflow is shown as an upper bound.
 
 Means and uncertainty intervals are calculated by resampling whole species, so
 the matched relationship between genes and mutation components is preserved.
@@ -135,7 +135,8 @@ Current reproducible outputs in `data/` are:
   mean paired difference of `Observed / Expected` with species-bootstrap
   intervals, medians, and the fraction of species with an increase;
 - `matched_opportunity_adjusted_difference_tests_<genes>.csv`: per-substitution
-  paired Wilcoxon tests for the same differences, with Holm correction;
+  paired Wilcoxon tests with raw p-values and Holm adjustment over all 12
+  substitutions;
 - `candidate_pair_counts.csv`: availability of the requested candidate pairs
   in the current taxonomic scope.
 

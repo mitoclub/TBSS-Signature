@@ -519,7 +519,8 @@ def plot_within_species_differences(
     burden such as ``Observed / Expected``, set ``require_sum_to_one=False``
     and supply a matching ``y_label``.
 
-    ``zoom_mutations`` draws the same differences on a scale set by those labels.
+    Holm correction covers one test family across all substitutions.
+    ``zoom_mutations`` changes the display scale only.
     """
 
     ordered_genes = _normalise_genes(genes)
@@ -592,7 +593,7 @@ def plot_within_species_differences(
                 alternative=pairwise_alternative,
             )
         )
-    pairwise_tests = pd.concat(tests, ignore_index=True)
+    pairwise_tests = _apply_holm_correction(pd.concat(tests, ignore_index=True))
 
     panels = 2 if zoom_mutations else 1
     fig, axes = plt.subplots(
@@ -794,6 +795,7 @@ def plot_mutation_comparison(
         comparison_col=mutation_col,
         alternative=pairwise_alternative,
     )
+    pairwise_tests = _apply_holm_correction(pairwise_tests)
 
     if ax is None:
         fig, ax = plt.subplots(figsize=(max(3.5, 1.55 * len(info.genes)), 3.45))
@@ -1256,15 +1258,14 @@ def plot_mutation_ratio_comparison(
 
     pairwise_test_tables = []
     for ratio_index, ratio_label in enumerate(ratio_labels):
-        pairwise_test_tables.append(
-            _paired_wilcoxon_tests(
-                values[:, :, ratio_index],
-                info.genes,
-                comparison_label=ratio_label,
-                comparison_col="Ratio",
-                alternative=pairwise_alternative,
-            )
+        ratio_tests = _paired_wilcoxon_tests(
+            values[:, :, ratio_index],
+            info.genes,
+            comparison_label=ratio_label,
+            comparison_col="Ratio",
+            alternative=pairwise_alternative,
         )
+        pairwise_test_tables.append(_apply_holm_correction(ratio_tests))
     pairwise_tests = pd.concat(pairwise_test_tables, ignore_index=True)
 
     labels = {**DEFAULT_GENE_LABELS, **(gene_labels or {})}
@@ -1579,9 +1580,13 @@ def _paired_wilcoxon_tests(
             }
         )
 
-    result = pd.DataFrame.from_records(records)
-    # Apply Holm within this quantity and restore gene-pair order
-    p_values = result["p_value"].to_numpy(dtype=float)
+    return pd.DataFrame.from_records(records)
+
+
+def _apply_holm_correction(tests: pd.DataFrame) -> pd.DataFrame:
+    """Adjust the p-values in one test family and preserve row order"""
+
+    p_values = tests["p_value"].to_numpy(dtype=float)
     order = np.argsort(p_values)
     ordered = p_values[order]
     adjusted_ordered = np.maximum.accumulate(
@@ -1589,9 +1594,10 @@ def _paired_wilcoxon_tests(
     )
     adjusted = np.empty_like(adjusted_ordered)
     adjusted[order] = np.minimum(adjusted_ordered, 1.0)
-    result["p_value_holm"] = adjusted
-    result["p_value_holm_underflow"] = result["p_value_underflow"]
-    return result
+    return tests.assign(
+        p_value_holm=adjusted,
+        p_value_holm_underflow=tests["p_value_underflow"],
+    )
 
 
 def _annotate_pairwise_tests(
