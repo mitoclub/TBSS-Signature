@@ -79,6 +79,13 @@ COSMIC assignment) and plots under `figures/`. See each stage README for
 the output filenames and the method that produces them. The older exploratory
 COX1/CytB figures are described in the [historical stage-3 folder](3compare_t_genes/legacy_mammalia/README.md).
 
+Shared Python code lives at the repository root.
+[`spectra.py`](spectra.py) defines substitution labels, cohort matching and
+spectrum validation. [`analysis_stats.py`](analysis_stats.py) implements row
+resampling and Holm correction. [`analysis_plots.py`](analysis_plots.py)
+exports figure pairs. Stage-specific calculations and plots live with their
+analyses.
+
 ## Coordinate scales and interpretation
 
 [`mtdna.py`](mtdna.py) defines mitochondrial gene order, display names, strands,

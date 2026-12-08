@@ -71,10 +71,16 @@ MAJOR_ARC_GENE_COLORS: dict[str, str] = {
 }
 
 
-def canonical_order(genes: Iterable[str]) -> tuple[str, ...]:
+def canonical_order(
+    genes: Iterable[str], *, min_genes: int = 0, max_genes: int | None = None
+) -> tuple[str, ...]:
     """Sort known, unique gene keys by rCRS position"""
 
     selected = tuple(genes)
+    if max_genes is not None and not min_genes <= len(selected) <= max_genes:
+        raise ValueError(f"genes must contain between {min_genes} and {max_genes} entries")
+    if len(selected) < min_genes:
+        raise ValueError(f"genes must contain at least {min_genes} entries")
     if len(set(selected)) != len(selected):
         raise ValueError(f"genes must be unique: {selected}")
     unknown = [key for key in selected if key not in GENES_BY_KEY]

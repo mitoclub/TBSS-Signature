@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import Counter
+
 import pandas as pd
 
 from utils import TARGET_GENES
@@ -40,6 +42,16 @@ TABLE2 = {
     "GGT": "G", "GGC": "G", "GGA": "G", "GGG": "G",
 }
 TABLE2_STARTS = frozenset(("ATT", "ATC", "ATA", "ATG", "GTG"))
+
+
+def count_amino_acids(protein: str, coding_cds: str) -> tuple[Counter[str], int]:
+    """Count amino acids and leucines encoded by TTA or TTG"""
+
+    leu_ttr = sum(
+        coding_cds[index:index + 3] in {"TTA", "TTG"}
+        for index in range(0, len(coding_cds) - 2, 3)
+    )
+    return Counter(protein.rstrip("*")), leu_ttr
 
 
 def translate_table2(coding_sequence: str, *, apply_start_rule: bool = True) -> str:

@@ -14,6 +14,7 @@ for directory in (ROOT, ROOT / "3compare_t_genes", ROOT / "6amino_acid_shift"):
     sys.path.insert(0, str(directory))
 
 from amino_acid_shift import TABLE2
+from analysis_stats import bootstrap_estimates
 from mtdna import DISPLAY_NAMES, canonical_order
 from mutation_comparison import SBS12_ORDER, orient_substitutions_to_heavy_strand
 
@@ -179,8 +180,9 @@ if __name__ == "__main__":
             n = len(delta)
             paired_orders = orders.reindex(delta.index)
             if n:
-                sampled = rng.integers(n, size=(N_BOOTSTRAP, n))
-                boot_means = delta.to_numpy()[sampled].mean(axis=1)
+                boot_means = bootstrap_estimates(
+                    delta.to_numpy(), n_boot=N_BOOTSTRAP, random_state=rng
+                )
                 low, high = np.quantile(boot_means, [0.025, 0.975])
             else:
                 low = high = np.nan

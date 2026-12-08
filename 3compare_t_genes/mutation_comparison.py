@@ -17,7 +17,6 @@ import matplotlib.pyplot as plt
 from matplotlib.axes import Axes
 from matplotlib.colors import to_rgba
 from matplotlib.figure import Figure
-from matplotlib.ticker import FuncFormatter, LogLocator
 import numpy as np
 import pandas as pd
 import seaborn as sns
@@ -27,23 +26,16 @@ _REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPOSITORY_ROOT))
 
+from analysis_stats import bootstrap_estimates, holm_adjust
 from mtdna import DISPLAY_NAMES, canonical_order
-
-
-SBS12_ORDER = (
-    "A>C",
-    "A>G",
-    "A>T",
-    "C>A",
-    "C>G",
-    "C>T",
-    "G>A",
-    "G>C",
-    "G>T",
-    "T>A",
-    "T>C",
-    "T>G",
+from spectra import (
+    COMPLEMENT,
+    SBS12_ORDER,
+    matched_species,
+    select_common_species,
+    validate_spectrum_profiles,
 )
+
 
 DEFAULT_GENE_LABELS = dict(DISPLAY_NAMES)
 
@@ -72,9 +64,6 @@ DEFAULT_MUTATION_RATIOS = {
     "C>T/G>A": ("C>T", "G>A"),
     "A>G/T>C": ("A>G", "T>C"),
 }
-
-_COMPLEMENT = str.maketrans("ACGT", "TGCA")
-
 
 @dataclass(frozen=True)
 class MatchedSpectrumInfo:
@@ -139,7 +128,7 @@ def orient_substitutions_to_heavy_strand(
             or substitution[2] not in "ACGT"
         ):
             raise ValueError(f"Invalid single-base substitution label: {label!r}")
-        complemented[label] = substitution.translate(_COMPLEMENT)
+        complemented[label] = substitution.translate(COMPLEMENT)
     result[mutation_col] = labels.map(complemented)
     return result
 
@@ -155,40 +144,6 @@ def calculate_opportunity_adjusted_burden(data: pd.DataFrame) -> pd.DataFrame:
         raise ValueError("Observed reconstructed burdens must be finite and non-negative")
     return data.assign(OpportunityAdjusted=observed / expected)
 
-
-def select_common_species(
-    data: pd.DataFrame,
-    genes: Sequence[str],
-    *,
-    species_col: str = "Species",
-    gene_col: str = "Gene",
-) -> tuple[pd.DataFrame, tuple[object, ...]]:
-    """Return the matched rows and species shared by every requested gene"""
-
-    ordered_genes = _normalise_genes(genes)
-    missing_columns = {species_col, gene_col}.difference(data.columns)
-    if missing_columns:
-        raise ValueError(f"Missing required columns: {sorted(missing_columns)}")
-
-    observed_genes = set(data[gene_col].dropna())
-    missing_genes = [gene for gene in ordered_genes if gene not in observed_genes]
-    if missing_genes:
-        raise ValueError(f"Genes absent from the input table: {missing_genes}")
-
-    species_sets = [
-        set(data.loc[data[gene_col].eq(gene), species_col].dropna())
-        for gene in ordered_genes
-    ]
-    common_species = set.intersection(*species_sets)
-    if not common_species:
-        raise ValueError(f"No species are shared by all genes: {ordered_genes}")
-    ordered_species = tuple(sorted(common_species, key=str))
-
-    matched = data.loc[
-        data[gene_col].isin(ordered_genes)
-        & data[species_col].isin(common_species)
-    ].copy()
-    return matched, ordered_species
 
 
 def validate_matched_spectra(
@@ -208,99 +163,27 @@ def validate_matched_spectra(
     Extra genes, unequal species sets, duplicates and invalid values raise errors.
     """
 
-    ordered_genes = _normalise_genes(genes)
+    ordered_genes = canonical_order(genes, min_genes=2, max_genes=5)
     ordered_mutations = tuple(mutation_order)
     if len(ordered_mutations) != 12 or len(set(ordered_mutations)) != 12:
         raise ValueError("mutation_order must contain 12 unique substitutions")
 
-    required_columns = {species_col, gene_col, mutation_col, value_col}
-    missing_columns = required_columns.difference(data.columns)
-    if missing_columns:
-        raise ValueError(f"Missing required columns: {sorted(missing_columns)}")
-    if data.empty:
-        raise ValueError("The matched spectrum table is empty")
-    if data[[species_col, gene_col, mutation_col, value_col]].isna().any().any():
-        raise ValueError("Required identifiers and spectrum values must be complete")
-
-    observed_genes = set(data[gene_col])
-    requested_genes = set(ordered_genes)
-    if observed_genes != requested_genes:
-        missing = sorted(requested_genes - observed_genes, key=str)
-        extra = sorted(observed_genes - requested_genes, key=str)
-        raise ValueError(
-            "Observed genes must exactly equal the requested genes; "
-            f"missing={missing}, extra={extra}"
-        )
-
-    duplicate_mask = data.duplicated([species_col, gene_col, mutation_col])
-    if duplicate_mask.any():
-        example = data.loc[
-            duplicate_mask, [species_col, gene_col, mutation_col]
-        ].head(3)
-        raise ValueError(
-            "Duplicate Species/Gene/Mut rows were found; examples: "
-            f"{example.to_dict('records')}"
-        )
-
-    numeric_values = pd.to_numeric(data[value_col], errors="coerce")
-    if numeric_values.isna().any() or not np.isfinite(numeric_values).all():
-        raise ValueError(f"{value_col} values must be numeric, complete, and finite")
-    if (numeric_values < 0).any():
-        raise ValueError(f"{value_col} values must be non-negative")
-
-    expected_mutations = frozenset(ordered_mutations)
-    profile_mutations = data.groupby(
-        [species_col, gene_col], observed=True
-    )[mutation_col].agg(frozenset)
-    invalid_profiles = profile_mutations[profile_mutations.ne(expected_mutations)]
-    if not invalid_profiles.empty:
-        example_keys = list(invalid_profiles.index[:3])
-        raise ValueError(
-            f"{len(invalid_profiles)} profiles do not contain the exact 12 "
-            f"substitutions; examples: {example_keys}"
-        )
-
-    species_by_gene = {
-        gene: set(data.loc[data[gene_col].eq(gene), species_col])
-        for gene in ordered_genes
-    }
-    reference_gene = ordered_genes[0]
-    reference_species = species_by_gene[reference_gene]
-    mismatch_messages = []
-    for gene in ordered_genes[1:]:
-        missing = reference_species - species_by_gene[gene]
-        extra = species_by_gene[gene] - reference_species
-        if missing or extra:
-            mismatch_messages.append(
-                f"{gene}: missing {len(missing)}, extra {len(extra)} "
-                f"(examples {sorted(missing | extra, key=str)[:3]})"
-            )
-    if mismatch_messages:
-        raise ValueError(
-            "Species sets differ across genes relative to "
-            f"{reference_gene}: " + "; ".join(mismatch_messages)
-        )
-    if not reference_species:
-        raise ValueError("The common species set is empty")
-
-    if require_sum_to_one:
-        checked = data.assign(_numeric_spectrum_value=numeric_values)
-        profile_sums = checked.groupby(
-            [species_col, gene_col], observed=True
-        )["_numeric_spectrum_value"].sum()
-        invalid_sums = ~np.isclose(
-            profile_sums.to_numpy(dtype=float), 1.0, rtol=0, atol=atol
-        )
-        if invalid_sums.any():
-            examples = profile_sums.iloc[np.flatnonzero(invalid_sums)[:3]]
-            raise ValueError(
-                f"{value_col} must sum to one within every species/gene "
-                f"profile; examples: {examples.to_dict()}"
-            )
+    validate_spectrum_profiles(
+        data, ordered_mutations,
+        species_col=species_col,
+        gene_col=gene_col,
+        mutation_col=mutation_col,
+        value_col=value_col,
+        require_sum_to_one=require_sum_to_one,
+        atol=atol,
+    )
+    species = matched_species(
+        data, ordered_genes, gene_col=gene_col, species_col=species_col
+    )
 
     return MatchedSpectrumInfo(
         genes=ordered_genes,
-        species=tuple(sorted(reference_species, key=str)),
+        species=species,
         mutations=ordered_mutations,
     )
 
@@ -339,7 +222,7 @@ def summarize_matched_spectra(
     if n_boot < 1:
         raise ValueError("n_boot must be at least one")
 
-    values = _spectrum_array(
+    values = spectrum_array(
         data,
         info,
         species_col=species_col,
@@ -349,7 +232,7 @@ def summarize_matched_spectra(
     )
     estimate_function = np.mean if estimator == "mean" else np.median
     estimates = estimate_function(values, axis=0)
-    bootstrap = _bootstrap_estimates(
+    bootstrap = bootstrap_estimates(
         values,
         estimate_function=estimate_function,
         n_boot=n_boot,
@@ -374,358 +257,6 @@ def summarize_matched_spectra(
                 }
             )
     return pd.DataFrame.from_records(records)
-
-
-def plot_matched_spectra(
-    data: pd.DataFrame,
-    *,
-    genes: Sequence[str],
-    mutation_order: Sequence[str] = SBS12_ORDER,
-    gene_labels: Mapping[str, str] | None = None,
-    kind: str = "dot",
-    estimator: str = "mean",
-    confidence: float = 0.95,
-    n_boot: int = 2_000,
-    random_state: int | np.random.Generator = 0,
-    palette: Mapping[str, object] | Sequence[object] | None = None,
-    orientation_label: str = "heavy-strand orientation",
-    ax: Axes | None = None,
-    species_col: str = "Species",
-    gene_col: str = "Gene",
-    mutation_col: str = "Mut",
-    value_col: str = "MutSpec",
-    require_sum_to_one: bool = True,
-) -> SpectrumPlotResult:
-    """Plot matched estimates for 2–5 genes
-
-    ``kind='dot'`` shows bootstrap intervals. ``kind='heatmap'`` shows estimates,
-    with the intervals in the returned summary.
-    """
-
-    info = validate_matched_spectra(
-        data,
-        genes=genes,
-        mutation_order=mutation_order,
-        species_col=species_col,
-        gene_col=gene_col,
-        mutation_col=mutation_col,
-        value_col=value_col,
-        require_sum_to_one=require_sum_to_one,
-    )
-    if kind not in {"dot", "heatmap"}:
-        raise ValueError("kind must be 'dot' or 'heatmap'")
-
-    summary = summarize_matched_spectra(
-        data,
-        genes=info.genes,
-        mutation_order=info.mutations,
-        estimator=estimator,
-        confidence=confidence,
-        n_boot=n_boot,
-        random_state=random_state,
-        species_col=species_col,
-        gene_col=gene_col,
-        mutation_col=mutation_col,
-        value_col=value_col,
-        require_sum_to_one=require_sum_to_one,
-    )
-    labels = {**DEFAULT_GENE_LABELS, **(gene_labels or {})}
-    colors = _resolve_palette(info.genes, palette)
-
-    if ax is None:
-        figure_size = (14, 5.7) if kind == "dot" else (14, 2.0 + 0.55 * len(info.genes))
-        fig, ax = plt.subplots(figsize=figure_size)
-    else:
-        fig = ax.figure
-
-    if kind == "dot":
-        x = np.arange(len(info.mutations), dtype=float)
-        offsets = np.linspace(-0.28, 0.28, len(info.genes))
-        for offset, gene in zip(offsets, info.genes):
-            gene_summary = (
-                summary.loc[summary[gene_col].eq(gene)]
-                .set_index(mutation_col)
-                .loc[list(info.mutations)]
-            )
-            estimates = gene_summary["estimate"].to_numpy(dtype=float)
-            errors = np.vstack(
-                [
-                    estimates - gene_summary["ci_low"].to_numpy(dtype=float),
-                    gene_summary["ci_high"].to_numpy(dtype=float) - estimates,
-                ]
-            )
-            ax.errorbar(
-                x + offset,
-                estimates,
-                yerr=errors,
-                fmt="o",
-                markersize=5.2,
-                capsize=2.2,
-                elinewidth=1.1,
-                color=colors[gene],
-                label=labels.get(gene, gene),
-            )
-        ax.set_xticks(x, info.mutations)
-        ax.set_xlabel(f"Substitution ({orientation_label})")
-        ax.set_ylabel(f"{estimator.capitalize()} normalized spectrum weight")
-        ax.legend(title="Gene", frameon=False, ncols=min(3, len(info.genes)))
-        sns.despine(ax=ax)
-    else:
-        matrix = (
-            summary.pivot(index=gene_col, columns=mutation_col, values="estimate")
-            .reindex(index=info.genes, columns=info.mutations)
-        )
-        matrix.index = [labels.get(gene, gene) for gene in info.genes]
-        sns.heatmap(
-            matrix,
-            cmap="mako",
-            annot=True,
-            fmt=".3f",
-            linewidths=0.35,
-            cbar_kws={"label": f"{estimator.capitalize()} spectrum weight"},
-            ax=ax,
-        )
-        ax.set(xlabel=f"Substitution ({orientation_label})", ylabel="Gene")
-
-    ax.set_title(
-        f"Matched 12-component mutation spectra (N = {info.n_species} species)"
-    )
-    fig.tight_layout()
-    return SpectrumPlotResult(fig, ax, summary, info.genes, info.n_species)
-
-
-def plot_within_species_differences(
-    data: pd.DataFrame,
-    *,
-    genes: Sequence[str],
-    mutation_order: Sequence[str] = SBS12_ORDER,
-    gene_labels: Mapping[str, str] | None = None,
-    confidence: float = 0.95,
-    n_boot: int = 2_000,
-    random_state: int | np.random.Generator = 0,
-    pairwise_alternative: str = "two-sided",
-    zoom_mutations: Sequence[str] | None = None,
-    y_label: str = "Paired difference",
-    box_color: str = "#7FBFC4",
-    species_col: str = "Species",
-    gene_col: str = "Gene",
-    mutation_col: str = "Mut",
-    value_col: str = "MutSpec",
-    require_sum_to_one: bool = True,
-) -> SpectrumPlotResult:
-    """Plot Gene2 minus Gene1 for each species and substitution
-
-    ``value_col`` defaults to compositional ``MutSpec``. For reconstructed
-    burden such as ``Observed / Expected``, set ``require_sum_to_one=False``
-    and supply a matching ``y_label``.
-
-    Holm correction covers one test family across all substitutions.
-    ``zoom_mutations`` changes the display scale only.
-    """
-
-    ordered_genes = _normalise_genes(genes)
-    if len(ordered_genes) != 2:
-        raise ValueError("Within-species differences are defined for exactly two genes")
-    info = validate_matched_spectra(
-        data,
-        genes=ordered_genes,
-        mutation_order=mutation_order,
-        species_col=species_col,
-        gene_col=gene_col,
-        mutation_col=mutation_col,
-        value_col=value_col,
-        require_sum_to_one=require_sum_to_one,
-    )
-    if not 0 < confidence < 1:
-        raise ValueError("confidence must be between zero and one")
-    if n_boot < 1:
-        raise ValueError("n_boot must be at least one")
-
-    values = _spectrum_array(
-        data,
-        info,
-        species_col=species_col,
-        gene_col=gene_col,
-        mutation_col=mutation_col,
-        value_col=value_col,
-    )
-    differences = values[:, 1, :] - values[:, 0, :]
-    if not np.isfinite(differences).all():
-        raise ValueError("Paired differences must be finite")
-
-    rng = _as_rng(random_state)
-    alpha = (1 - confidence) / 2
-    bootstrap = np.empty((n_boot, differences.shape[1]), dtype=float)
-    for start in range(0, n_boot, 500):
-        stop = min(start + 500, n_boot)
-        draws = rng.integers(0, info.n_species, size=(stop - start, info.n_species))
-        bootstrap[start:stop] = differences[draws].mean(axis=1)
-    lows, highs = np.quantile(bootstrap, [alpha, 1 - alpha], axis=0)
-
-    labels = {**DEFAULT_GENE_LABELS, **(gene_labels or {})}
-    contrast = (
-        f"{labels.get(ordered_genes[1], ordered_genes[1])} - "
-        f"{labels.get(ordered_genes[0], ordered_genes[0])}"
-    )
-    summary = pd.DataFrame(
-        {
-            mutation_col: list(info.mutations),
-            "contrast": contrast,
-            "value_col": value_col,
-            "n_species": info.n_species,
-            "mean_difference": differences.mean(axis=0),
-            "ci_low": lows,
-            "ci_high": highs,
-            "median_difference": np.median(differences, axis=0),
-            "fraction_species_positive": (differences > 0).mean(axis=0),
-            "confidence": confidence,
-        }
-    )
-
-    tests = []
-    for index, mutation in enumerate(info.mutations):
-        tests.append(
-            _paired_wilcoxon_tests(
-                values[:, :, index],
-                ordered_genes,
-                comparison_label=mutation,
-                comparison_col=mutation_col,
-                alternative=pairwise_alternative,
-            )
-        )
-    pairwise_tests = _apply_holm_correction(pd.concat(tests, ignore_index=True))
-
-    panels = 2 if zoom_mutations else 1
-    fig, axes = plt.subplots(
-        panels,
-        1,
-        figsize=(13.5, 4.3 * panels),
-        sharex=True,
-        squeeze=False,
-    )
-    axes = axes[:, 0]
-    positions = np.arange(len(info.mutations), dtype=float)
-    jitter = rng.uniform(-0.17, 0.17, size=differences.shape)
-
-    if zoom_mutations is not None:
-        unknown = set(zoom_mutations).difference(info.mutations)
-        if unknown:
-            raise ValueError(f"zoom_mutations are absent from the data: {sorted(unknown)}")
-        if not zoom_mutations:
-            raise ValueError("zoom_mutations must name at least one substitution")
-
-    for panel_index, ax in enumerate(axes):
-        drawn = (
-            list(range(len(info.mutations)))
-            if panel_index == 0
-            else [
-                index for index, mutation in enumerate(info.mutations)
-                if mutation in set(zoom_mutations)
-            ]
-        )
-        ax.axhline(0, color="#20262E", linestyle="--", linewidth=1.0, zorder=1)
-        for index in drawn:
-            ax.scatter(
-                positions[index] + jitter[:, index],
-                differences[:, index],
-                s=6,
-                color=_PAIRED_LINE,
-                alpha=0.30,
-                linewidths=0,
-                zorder=2,
-            )
-        boxplot = ax.boxplot(
-            [differences[:, index] for index in drawn],
-            positions=positions[drawn],
-            widths=0.46,
-            whis=1.5,
-            patch_artist=True,
-            showfliers=False,
-            tick_labels=[info.mutations[index] for index in drawn],
-            zorder=3,
-        )
-        for patch in boxplot["boxes"]:
-            patch.set_facecolor(to_rgba(box_color, 0.55))
-            patch.set_edgecolor("#31363C")
-            patch.set_linewidth(0.9)
-        for element in ("whiskers", "caps", "medians"):
-            for artist in boxplot[element]:
-                artist.set_color("#31363C")
-                artist.set_linewidth(0.9)
-        ax.errorbar(
-            positions[drawn],
-            summary["mean_difference"].to_numpy()[drawn],
-            yerr=[
-                (summary["mean_difference"] - summary["ci_low"]).to_numpy()[drawn],
-                (summary["ci_high"] - summary["mean_difference"]).to_numpy()[drawn],
-            ],
-            fmt="D",
-            markersize=4.2,
-            color="#B3122B",
-            ecolor="#B3122B",
-            elinewidth=1.2,
-            capsize=2.5,
-            zorder=4,
-            label=f"Mean paired difference ({int(confidence * 100)}% bootstrap CI)",
-        )
-        _style_paired_axis(ax)
-        ax.set_ylabel(y_label)
-        if panel_index == 0:
-            ax.set_title(
-                f"Within-species spectrum differences (N = {info.n_species})",
-                loc="center",
-                fontsize=11.5,
-                pad=10,
-            )
-            ax.legend(loc="upper right", frameon=False, fontsize=8.5)
-        else:
-            limit = 0.0
-            for index in drawn:
-                column = differences[:, index]
-                first, third = np.quantile(column, [0.25, 0.75])
-                span = third - first
-                inside = column[
-                    (column >= first - 1.5 * span) & (column <= third + 1.5 * span)
-                ]
-                limit = max(limit, float(np.abs(inside).max(initial=0.0)))
-            if limit <= 0:
-                raise ValueError("zoom_mutations have no spread to set a y-limit")
-            ax.set_ylim(-1.25 * limit, 1.25 * limit)
-            omitted = [
-                index for index in range(len(info.mutations)) if index not in set(drawn)
-            ]
-            for index in omitted:
-                ax.text(
-                    positions[index],
-                    0,
-                    "off scale",
-                    rotation=90,
-                    ha="center",
-                    va="center",
-                    fontsize=7.5,
-                    color="#98A0A8",
-                )
-            ax.set_xticks(positions, list(info.mutations))
-            ax.set_title(
-                "Same differences, scaled to the smaller components; "
-                + ", ".join(info.mutations[index] for index in omitted)
-                + " omitted here",
-                loc="center",
-                fontsize=10,
-                pad=8,
-            )
-    axes[-1].set_xlabel("Substitution on the heavy-strand orientation")
-    axes[-1].xaxis.label.set_color(_PLOT_TEXT)
-    axes[-1].xaxis.label.set_size(9)
-    fig.tight_layout(pad=0.8)
-    return SpectrumPlotResult(
-        fig,
-        axes if panels > 1 else axes[0],
-        summary,
-        info.genes,
-        info.n_species,
-        pairwise_tests,
-    )
 
 
 def plot_mutation_comparison(
@@ -778,7 +309,7 @@ def plot_mutation_comparison(
     )
     mutation_summary = summary.loc[summary[mutation_col].eq(mutation)].copy()
     labels = {**DEFAULT_GENE_LABELS, **(gene_labels or {})}
-    colors = _resolve_palette(info.genes, palette)
+    colors = resolve_palette(info.genes, palette)
     values = _mutation_matrix(
         data,
         mutation,
@@ -788,20 +319,20 @@ def plot_mutation_comparison(
         mutation_col=mutation_col,
         value_col=value_col,
     )
-    pairwise_tests = _paired_wilcoxon_tests(
+    pairwise_tests = paired_wilcoxon_tests(
         values,
         info.genes,
         comparison_label=mutation,
         comparison_col=mutation_col,
         alternative=pairwise_alternative,
     )
-    pairwise_tests = _apply_holm_correction(pairwise_tests)
+    pairwise_tests = apply_holm_correction(pairwise_tests)
 
     if ax is None:
         fig, ax = plt.subplots(figsize=(max(3.5, 1.55 * len(info.genes)), 3.45))
     else:
         fig = ax.figure
-    _draw_paired_boxplot(
+    draw_paired_boxplot(
         ax,
         values,
         info.genes,
@@ -809,7 +340,7 @@ def plot_mutation_comparison(
         colors,
         show_species_lines=show_species_lines,
     )
-    _style_paired_axis(ax)
+    style_paired_axis(ax)
     ax.set_ylabel("Normalized spectrum weight")
     ax.set_title(
         f"{mutation}  ·  N = {info.n_species} paired species",
@@ -818,7 +349,7 @@ def plot_mutation_comparison(
         fontweight="bold",
         pad=8,
     )
-    _annotate_pairwise_tests(
+    annotate_pairwise_tests(
         ax,
         pairwise_tests,
         info.genes,
@@ -886,20 +417,10 @@ def plot_tsss_gradient(
         label_col=label_col,
     )
     ordered_genes = tuple(metadata[gene_col])
-    ordered_info = validate_matched_spectra(
-        data,
-        genes=ordered_genes,
-        mutation_order=mutation_order,
-        species_col=species_col,
-        gene_col=gene_col,
-        mutation_col=mutation_col,
-        value_col=value_col,
-        require_sum_to_one=require_sum_to_one,
-    )
     summary = summarize_matched_spectra(
         data,
         genes=ordered_genes,
-        mutation_order=ordered_info.mutations,
+        mutation_order=info.mutations,
         confidence=confidence,
         n_boot=n_boot,
         random_state=random_state,
@@ -932,7 +453,7 @@ def plot_tsss_gradient(
         values = _mutation_matrix(
             data,
             mutation,
-            ordered_info,
+            info,
             species_col=species_col,
             gene_col=gene_col,
             mutation_col=mutation_col,
@@ -960,7 +481,7 @@ def plot_tsss_gradient(
     for unused_axis in flat_axes[n_panels:]:
         unused_axis.set_visible(False)
     fig.suptitle(
-        f"{figure_title} (N = {ordered_info.n_species})",
+        f"{figure_title} (N = {info.n_species})",
         y=1.01,
     )
     fig.tight_layout()
@@ -969,7 +490,7 @@ def plot_tsss_gradient(
         axes if n_panels > 1 else flat_axes[0],
         summary.loc[summary[mutation_col].isin(selected_mutations)].copy(),
         ordered_genes,
-        ordered_info.n_species,
+        info.n_species,
     )
 
 
@@ -1010,19 +531,8 @@ def summarize_tsss_slopes(
         tsss_col=tsss_col,
         label_col=label_col,
     )
-    ordered_genes = tuple(metadata[gene_col])
-    ordered_info = validate_matched_spectra(
-        data,
-        genes=ordered_genes,
-        mutation_order=mutation_order,
-        species_col=species_col,
-        gene_col=gene_col,
-        mutation_col=mutation_col,
-        value_col=value_col,
-        require_sum_to_one=require_sum_to_one,
-    )
     selected_mutations = tuple(mutations)
-    unknown_mutations = set(selected_mutations).difference(ordered_info.mutations)
+    unknown_mutations = set(selected_mutations).difference(info.mutations)
     if unknown_mutations:
         raise ValueError(f"Unknown mutations: {sorted(unknown_mutations)}")
     if not 0 < confidence < 1:
@@ -1035,7 +545,7 @@ def summarize_tsss_slopes(
     denominator = float(np.sum(centered_x**2))
     if np.isclose(denominator, 0):
         raise ValueError(f"{tsss_col} must vary across genes")
-    rng = _as_rng(random_state)
+    rng = np.random.default_rng(random_state)
     alpha = (1 - confidence) / 2
     records = []
 
@@ -1043,20 +553,19 @@ def summarize_tsss_slopes(
         values = _mutation_matrix(
             data,
             mutation,
-            ordered_info,
+            info,
             species_col=species_col,
             gene_col=gene_col,
             mutation_col=mutation_col,
             value_col=value_col,
         )
         slopes = (values @ centered_x) / denominator
-        draws = rng.integers(0, len(slopes), size=(n_boot, len(slopes)))
-        bootstrap_means = slopes[draws].mean(axis=1)
+        bootstrap_means = bootstrap_estimates(slopes, n_boot=n_boot, random_state=rng)
         low, high = np.quantile(bootstrap_means, [alpha, 1 - alpha])
         records.append(
             {
                 mutation_col: mutation,
-                "n_species": ordered_info.n_species,
+                "n_species": info.n_species,
                 "mean_slope_per_proxy_unit": float(slopes.mean()),
                 "ci_low": float(low),
                 "ci_high": float(high),
@@ -1098,7 +607,20 @@ def calculate_mutation_ratios(
         value_col=value_col,
         require_sum_to_one=require_sum_to_one,
     )
-    ratio_definitions = _normalise_ratio_definitions(ratios, info.mutations)
+    if not ratios:
+        raise ValueError("ratios must contain at least one definition")
+    available = set(info.mutations)
+    ratio_definitions: dict[str, tuple[str, str]] = {}
+    for label, pair in ratios.items():
+        if not str(label).strip() or len(pair) != 2:
+            raise ValueError(f"Ratio {label!r} must have a label and two mutations")
+        numerator, denominator = pair
+        missing = {numerator, denominator}.difference(available)
+        if missing:
+            raise ValueError(
+                f"Ratio {label!r} contains unknown mutations: {sorted(missing)}"
+            )
+        ratio_definitions[str(label)] = (numerator, denominator)
     if zero_denominator not in {"raise", "drop_species"}:
         raise ValueError(
             "zero_denominator must be either 'raise' or 'drop_species'"
@@ -1178,190 +700,6 @@ def calculate_mutation_ratios(
     ).reset_index(drop=True)
 
 
-def plot_mutation_ratio_comparison(
-    data: pd.DataFrame,
-    *,
-    genes: Sequence[str],
-    ratios: Mapping[str, tuple[str, str]] = DEFAULT_MUTATION_RATIOS,
-    mutation_order: Sequence[str] = SBS12_ORDER,
-    gene_labels: Mapping[str, str] | None = None,
-    value_col: str = "MutSpec",
-    require_sum_to_one: bool = True,
-    zero_denominator: str = "raise",
-    confidence: float = 0.95,
-    n_boot: int = 2_000,
-    random_state: int | np.random.Generator = 0,
-    palette: Mapping[str, object] | Sequence[object] | None = None,
-    show_species_lines: bool = True,
-    pairwise_alternative: str = "two-sided",
-    log_y: bool = True,
-    species_col: str = "Species",
-    class_col: str = "Class",
-    gene_col: str = "Gene",
-    mutation_col: str = "Mut",
-) -> SpectrumPlotResult:
-    """Plot paired distributions of within-profile mutation ratios
-
-    ``pairwise_alternative`` compares Gene2 with Gene1. The default log scale
-    uses a small linear segment for exact zeros, with no pseudocount.
-    """
-
-    if not 0 < confidence < 1:
-        raise ValueError("confidence must be between zero and one")
-    if n_boot < 1:
-        raise ValueError("n_boot must be at least one")
-
-    info = validate_matched_spectra(
-        data,
-        genes=genes,
-        mutation_order=mutation_order,
-        species_col=species_col,
-        gene_col=gene_col,
-        mutation_col=mutation_col,
-        value_col=value_col,
-        require_sum_to_one=require_sum_to_one,
-    )
-    ratio_definitions = _normalise_ratio_definitions(ratios, info.mutations)
-    ratio_values = calculate_mutation_ratios(
-        data,
-        genes=info.genes,
-        ratios=ratio_definitions,
-        mutation_order=mutation_order,
-        value_col=value_col,
-        require_sum_to_one=require_sum_to_one,
-        zero_denominator=zero_denominator,
-        species_col=species_col,
-        class_col=class_col,
-        gene_col=gene_col,
-        mutation_col=mutation_col,
-    )
-    ratio_labels = tuple(ratio_definitions)
-    species = tuple(sorted(ratio_values[species_col].unique(), key=str))
-    values = ratio_value_array(
-        ratio_values,
-        species,
-        info.genes,
-        ratio_labels,
-        species_col=species_col,
-        gene_col=gene_col,
-    )
-
-    summary = summarize_ratio_values(
-        values,
-        info.genes,
-        ratio_definitions,
-        gene_col=gene_col,
-        confidence=confidence,
-        n_boot=n_boot,
-        random_state=random_state,
-    )
-
-    pairwise_test_tables = []
-    for ratio_index, ratio_label in enumerate(ratio_labels):
-        ratio_tests = _paired_wilcoxon_tests(
-            values[:, :, ratio_index],
-            info.genes,
-            comparison_label=ratio_label,
-            comparison_col="Ratio",
-            alternative=pairwise_alternative,
-        )
-        pairwise_test_tables.append(_apply_holm_correction(ratio_tests))
-    pairwise_tests = pd.concat(pairwise_test_tables, ignore_index=True)
-
-    labels = {**DEFAULT_GENE_LABELS, **(gene_labels or {})}
-    colors = _resolve_palette(info.genes, palette)
-    n_panels = len(ratio_labels)
-    fig, axes = plt.subplots(
-        1,
-        n_panels,
-        figsize=(3.55 * n_panels + 0.15, 3.45),
-        squeeze=False,
-    )
-    flat_axes = axes.ravel()
-
-    for ratio_index, ratio_label in enumerate(ratio_labels):
-        ax = flat_axes[ratio_index]
-        ratio_matrix = values[:, :, ratio_index]
-        if log_y and np.any(ratio_matrix < 0):
-            raise ValueError(
-                f"Log-scaled ratio panel {ratio_label!r} contains negative values"
-            )
-        _draw_paired_boxplot(
-            ax,
-            ratio_matrix,
-            info.genes,
-            labels,
-            colors,
-            show_species_lines=show_species_lines,
-        )
-        _style_paired_axis(ax)
-        if log_y:
-            if np.any(ratio_matrix == 0):
-                positive_minimum = float(ratio_matrix[ratio_matrix > 0].min())
-                ax.set_yscale(
-                    "symlog",
-                    base=10,
-                    linthresh=positive_minimum / 2,
-                    linscale=0.45,
-                )
-                ax.set_ylim(bottom=0)
-                zero_panel_ticks = [
-                    tick
-                    for tick in (0, 0.1, 1, 10, 100, 1000)
-                    if tick == 0 or tick <= float(ratio_matrix.max()) * 1.25
-                ]
-                ax.set_yticks(zero_panel_ticks)
-            else:
-                ax.set_yscale("log")
-                ax.yaxis.set_major_locator(
-                    LogLocator(base=10, subs=(1.0, 2.0, 5.0))
-                )
-            ax.yaxis.set_major_formatter(
-                FuncFormatter(lambda value, _: format(value, "g" if value >= 1 else ".2g"))
-            )
-        ax.axhline(
-            1,
-            color="#9AA1AA",
-            linewidth=0.8,
-            linestyle=(0, (3, 3)),
-            zorder=0,
-        )
-        _annotate_pairwise_tests(
-            ax,
-            pairwise_tests.loc[pairwise_tests["Ratio"].eq(ratio_label)],
-            info.genes,
-            gene_labels=labels,
-        )
-        ax.set_ylabel(
-            "Within-species mutation ratio" if ratio_index == 0 else ""
-        )
-        ax.set_title(
-            f"{chr(65 + ratio_index)}   {ratio_label.replace('/', ' / ')}",
-            loc="left",
-            fontsize=10.5,
-            fontweight="bold",
-            pad=8,
-        )
-
-    fig.suptitle(
-        f"Within-species mutation ratios  ·  N = {len(species)} paired species",
-        x=0.065,
-        y=0.985,
-        ha="left",
-        fontsize=11.5,
-        fontweight="bold",
-    )
-    fig.subplots_adjust(left=0.09, right=0.99, bottom=0.14, top=0.82, wspace=0.27)
-    return SpectrumPlotResult(
-        fig,
-        axes if n_panels > 1 else flat_axes[0],
-        summary,
-        info.genes,
-        len(species),
-        pairwise_tests,
-    )
-
-
 def draw_tsss_panel(
     ax: Axes,
     proxy: np.ndarray,
@@ -1397,29 +735,6 @@ def draw_tsss_panel(
     )
     ax.legend(frameon=False, fontsize=9)
     sns.despine(ax=ax)
-
-
-def _normalise_ratio_definitions(
-    ratios: Mapping[str, tuple[str, str]],
-    available_mutations: Sequence[str],
-) -> dict[str, tuple[str, str]]:
-    if not ratios:
-        raise ValueError("ratios must contain at least one definition")
-    available = set(available_mutations)
-    normalised: dict[str, tuple[str, str]] = {}
-    for label, pair in ratios.items():
-        if not str(label).strip():
-            raise ValueError("ratio labels must not be empty")
-        if len(pair) != 2:
-            raise ValueError(f"Ratio {label!r} must contain two mutations")
-        numerator, denominator = pair
-        missing = {numerator, denominator}.difference(available)
-        if missing:
-            raise ValueError(
-                f"Ratio {label!r} contains unknown mutations: {sorted(missing)}"
-            )
-        normalised[str(label)] = (numerator, denominator)
-    return normalised
 
 
 def ratio_value_array(
@@ -1470,7 +785,7 @@ def summarize_ratio_values(
 
     estimates = values.mean(axis=0)
     medians = np.median(values, axis=0)
-    bootstrap = _bootstrap_estimates(
+    bootstrap = bootstrap_estimates(
         values,
         estimate_function=np.mean,
         n_boot=n_boot,
@@ -1499,7 +814,7 @@ def summarize_ratio_values(
     return pd.DataFrame.from_records(records)
 
 
-def _paired_wilcoxon_tests(
+def paired_wilcoxon_tests(
     values: np.ndarray,
     genes: Sequence[str],
     *,
@@ -1583,24 +898,16 @@ def _paired_wilcoxon_tests(
     return pd.DataFrame.from_records(records)
 
 
-def _apply_holm_correction(tests: pd.DataFrame) -> pd.DataFrame:
+def apply_holm_correction(tests: pd.DataFrame) -> pd.DataFrame:
     """Adjust the p-values in one test family and preserve row order"""
 
-    p_values = tests["p_value"].to_numpy(dtype=float)
-    order = np.argsort(p_values)
-    ordered = p_values[order]
-    adjusted_ordered = np.maximum.accumulate(
-        ordered * np.arange(len(ordered), 0, -1)
-    )
-    adjusted = np.empty_like(adjusted_ordered)
-    adjusted[order] = np.minimum(adjusted_ordered, 1.0)
     return tests.assign(
-        p_value_holm=adjusted,
+        p_value_holm=holm_adjust(tests["p_value"]),
         p_value_holm_underflow=tests["p_value_underflow"],
     )
 
 
-def _annotate_pairwise_tests(
+def annotate_pairwise_tests(
     ax: Axes,
     tests: pd.DataFrame,
     genes: Sequence[str],
@@ -1656,7 +963,7 @@ def _annotate_pairwise_tests(
         )
 
 
-def _draw_paired_boxplot(
+def draw_paired_boxplot(
     ax: Axes,
     values: np.ndarray,
     genes: Sequence[str],
@@ -1699,7 +1006,7 @@ def _draw_paired_boxplot(
     ax.set_xlim(-0.52, len(genes) - 0.48)
 
 
-def _style_paired_axis(ax: Axes) -> None:
+def style_paired_axis(ax: Axes) -> None:
     ax.set_facecolor("white")
     ax.grid(False)
     sns.despine(ax=ax, top=True, right=True)
@@ -1712,18 +1019,8 @@ def _style_paired_axis(ax: Axes) -> None:
     ax.yaxis.label.set_size(9)
 
 
-def _normalise_genes(genes: Sequence[str]) -> tuple[str, ...]:
-    """Validate the gene selection and return it in canonical rCRS order"""
 
-    ordered_genes = tuple(genes)
-    if not 2 <= len(ordered_genes) <= 5:
-        raise ValueError("genes must contain between 2 and 5 entries")
-    if len(set(ordered_genes)) != len(ordered_genes):
-        raise ValueError("genes must contain unique entries")
-    return canonical_order(ordered_genes)
-
-
-def _spectrum_array(
+def spectrum_array(
     data: pd.DataFrame,
     info: MatchedSpectrumInfo,
     *,
@@ -1767,34 +1064,9 @@ def _mutation_matrix(
     return matrix.to_numpy(dtype=float)
 
 
-def _bootstrap_estimates(
-    values: np.ndarray,
-    *,
-    estimate_function,
-    n_boot: int,
-    random_state: int | np.random.Generator,
-    chunk_size: int = 250,
-) -> np.ndarray:
-    rng = _as_rng(random_state)
-    bootstrap = np.empty((n_boot, values.shape[1], values.shape[2]), dtype=float)
-    for start in range(0, n_boot, chunk_size):
-        stop = min(start + chunk_size, n_boot)
-        indices = rng.integers(
-            0, values.shape[0], size=(stop - start, values.shape[0])
-        )
-        bootstrap[start:stop] = estimate_function(values[indices], axis=1)
-    return bootstrap
 
 
-def _as_rng(
-    random_state: int | np.random.Generator,
-) -> np.random.Generator:
-    if isinstance(random_state, np.random.Generator):
-        return random_state
-    return np.random.default_rng(random_state)
-
-
-def _resolve_palette(
+def resolve_palette(
     genes: Sequence[str],
     palette: Mapping[str, object] | Sequence[object] | None,
 ) -> dict[str, object]:
@@ -1860,8 +1132,6 @@ __all__ = [
     "calculate_opportunity_adjusted_burden",
     "draw_tsss_panel",
     "orient_substitutions_to_heavy_strand",
-    "plot_matched_spectra",
-    "plot_mutation_ratio_comparison",
     "plot_mutation_comparison",
     "plot_tsss_gradient",
     "ratio_value_array",

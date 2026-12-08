@@ -9,12 +9,17 @@ from __future__ import annotations
 import argparse
 from itertools import combinations
 from pathlib import Path
+import sys
 
-import numpy as np
 import pandas as pd
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from spectra import SBS12_ORDER, species_per_gene as build_species_sets, validate_spectrum_profiles
+
 DEFAULT_INPUT = (
     PROJECT_ROOT / "1init_data" / "data" / "MutSpecVertebrates12.csv.gz"
 )
@@ -22,22 +27,6 @@ DEFAULT_OUTPUT_DIR = (
     PROJECT_ROOT / "2species_intersection" / "data"
 )
 REQUIRED_COLUMNS = {"Gene", "Class", "Species", "Mut", "MutSpec"}
-EXPECTED_MUTATIONS = frozenset(
-    {
-        "A>C",
-        "A>G",
-        "A>T",
-        "C>A",
-        "C>G",
-        "C>T",
-        "G>A",
-        "G>C",
-        "G>T",
-        "T>A",
-        "T>C",
-        "T>G",
-    }
-)
 DEFAULT_TAXONOMIC_CLASS = "Mammalia"
 
 
@@ -79,32 +68,7 @@ def load_gene_species_profiles(
 
     if selected_spectra.empty:
         raise ValueError(f"No spectrum rows found in {input_path}")
-    if selected_spectra[["Gene", "Species", "Mut"]].isna().any().any():
-        raise ValueError("Gene, Species, and Mut identifiers must not be missing")
-    if selected_spectra.duplicated(["Gene", "Species", "Mut"]).any():
-        raise ValueError("Duplicate Gene/Species/Mut rows were found")
-
-    mutation_sets = selected_spectra.groupby(["Gene", "Species"])["Mut"].agg(
-        frozenset
-    )
-    invalid_mutation_sets = mutation_sets[mutation_sets.ne(EXPECTED_MUTATIONS)]
-    if not invalid_mutation_sets.empty:
-        raise ValueError(
-            f"Found {len(invalid_mutation_sets)} Gene/Species profiles without "
-            "the exact 12 substitution categories"
-        )
-
-    mutspec = pd.to_numeric(selected_spectra["MutSpec"], errors="coerce")
-    if mutspec.isna().any() or not np.isfinite(mutspec).all():
-        raise ValueError("MutSpec values must be numeric, complete, and finite")
-    if (mutspec < 0).any():
-        raise ValueError("MutSpec values must be non-negative")
-
-    profile_sums = mutspec.groupby(
-        [selected_spectra["Gene"], selected_spectra["Species"]]
-    ).sum()
-    if not np.allclose(profile_sums.to_numpy(), 1.0, rtol=0, atol=1e-8):
-        raise ValueError("MutSpec must sum to one in every Gene/Species profile")
+    validate_spectrum_profiles(selected_spectra, SBS12_ORDER)
 
     # Retain the source class so the selected taxonomic scope can be verified
     return (
@@ -113,14 +77,6 @@ def load_gene_species_profiles(
         .sort_values(["Gene", "Species"])
     )
 
-
-def build_species_sets(profiles: pd.DataFrame) -> dict[str, set[str]]:
-    """Map each gene to the species with a usable spectrum"""
-
-    return {
-        gene: set(group["Species"])
-        for gene, group in profiles.groupby("Gene", sort=True)
-    }
 
 
 def count_intersections(

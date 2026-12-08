@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections import Counter
 import gzip
 import json
 from pathlib import Path
@@ -11,6 +10,7 @@ import numpy as np
 import pandas as pd
 from PIL import Image
 
+from amino_acid_shift import count_amino_acids
 from utils import TARGET_GENES, sha256
 
 
@@ -32,21 +32,7 @@ OBSOLETE_OUTPUTS = {
 }
 
 
-def _counts(row: object) -> tuple[int, int, int, int]:
-    """Numerator and denominator counts of the two ratios, without correction."""
-    amino_acids = Counter(str(row.computed_translation).rstrip("*"))
-    coding = str(row.coding_cds_sequence)
-    codons = [coding[index:index + 3] for index in range(0, len(coding) - 2, 3)]
-    leucine_ttr = sum(codon in {"TTA", "TTG"} for codon in codons)
-    return (
-        amino_acids["N"] + amino_acids["K"],
-        amino_acids["G"],
-        amino_acids["P"],
-        amino_acids["F"] + leucine_ttr,
-    )
-
-
-def main() -> None:
+if __name__ == "__main__":
     stage = Path(__file__).resolve().parent
     derived = stage / "data" / "derived_midori"
     cache = stage / "data" / "midori"
@@ -84,7 +70,13 @@ def main() -> None:
 
     count_rows = []
     for row in sequences.itertuples(index=False):
-        count_rows.append((row.Species, row.Gene, *_counts(row)))
+        amino_acids, leu_ttr = count_amino_acids(
+            str(row.computed_translation), str(row.coding_cds_sequence)
+        )
+        count_rows.append((
+            row.Species, row.Gene, amino_acids["N"] + amino_acids["K"],
+            amino_acids["G"], amino_acids["P"], amino_acids["F"] + leu_ttr,
+        ))
     counts = pd.DataFrame(
         count_rows,
         columns=[
@@ -167,7 +159,3 @@ def main() -> None:
         f"{len(TARGET_GENES)} Major Arc genes, two minimal data outputs, "
         "and two publication-style figures."
     )
-
-
-if __name__ == "__main__":
-    main()

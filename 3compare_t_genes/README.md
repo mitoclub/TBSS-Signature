@@ -83,24 +83,17 @@ will regenerate filenames from that selection. `CLASS_FILTER` remains fixed to `
 
 ## Reusable functions
 
-`mutation_comparison.py` provides strict reusable helpers including
-`select_common_species`, `orient_substitutions_to_heavy_strand`,
-`validate_matched_spectra`, `plot_matched_spectra`, and
-`plot_mutation_comparison`. It also provides
-`plot_within_species_differences` for paired 12-component differences between
-exactly two genes, with a configurable `value_col`, an optional zoom panel, and
-per-substitution paired Wilcoxon tests in its result. It also provides
-`calculate_mutation_ratios` and `plot_mutation_ratio_comparison` for ratios
-calculated separately within each species/gene profile. The stage-4 notebook
-uses the same ratio calculation and estimates the per-species slopes. The
-defaults are `C>T/G>A` and `A>G/T>C`. A zero
-denominator raises an error and no pseudocount is added silently.
+[`CompareTGenes.ipynb`](CompareTGenes.ipynb) contains the figures for the full
+spectrum, within-species differences and complementary-substitution ratios.
+[`mutation_comparison.py`](mutation_comparison.py) provides heavy-strand
+orientation, summaries, paired tests and the single-substitution boxplot
+used for both `C>T` and `G>A`. The stage-4 notebook uses the same ratio
+calculation before estimating per-species slopes. The default ratios are
+`C>T/G>A` and `A>G/T>C`, and a zero denominator raises an error.
 
-Both paired boxplot functions accept `pairwise_alternative`. Its compatibility
-default is `"two-sided"`; `"greater"` means Gene2 > Gene1 and `"less"` means
-Gene2 < Gene1. The returned test table records this public direction, SciPy's
-internally reversed alternative on Gene1 - Gene2, and the definition of the
-reported paired difference.
+The paired test helper uses the two-sided alternative by default. It records
+`"greater"` as Gene2 > Gene1 and `"less"` as Gene2 < Gene1, along with SciPy's
+reversed alternative on Gene1 - Gene2.
 
 The summary and TSSS-gradient helpers accept `require_sum_to_one=False` for a
 non-compositional value column. Stage 4 uses this explicitly for

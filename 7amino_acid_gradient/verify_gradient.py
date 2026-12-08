@@ -419,7 +419,7 @@ def check_figures(notebook: dict) -> None:
         assert f"figures/{stem}.png" in markdown, f"{stem} is not shown in the notebook"
 
 
-def main() -> None:
+if __name__ == "__main__":
     check_codon_categories()
     check_terminal_material()
     check_masking()
@@ -452,7 +452,3 @@ def main() -> None:
         "separation, and aggregation contracts hold; five figures as PNG and PDF "
         f"(statsmodels {version('statsmodels')})."
     )
-
-
-if __name__ == "__main__":
-    main()
