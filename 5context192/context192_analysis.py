@@ -20,7 +20,7 @@ if str(_REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPOSITORY_ROOT))
 
 from analysis_stats import bootstrap_estimates
-from mtdna import canonical_order
+from mtdna import canonical_order, validate_gene_metadata
 from spectra import BASE_ORDER, COMPLEMENT, SBS12_ORDER, matched_species, validate_spectrum_profiles
 
 
@@ -580,31 +580,9 @@ def summarize_context_tsss_slopes(
     if prepared.empty:
         raise ValueError("No rows remain for the selected contexts")
 
-    required = {gene_col, tsss_col}
-    if label_col is not None:
-        required.add(label_col)
-    missing = required.difference(gene_metadata.columns)
-    if missing:
-        raise ValueError(f"gene_metadata is missing columns: {sorted(missing)}")
-    columns = [gene_col, tsss_col]
-    if label_col is not None:
-        columns.append(label_col)
-    metadata = gene_metadata.loc[
-        gene_metadata[gene_col].isin(ordered_genes), columns
-    ].copy()
-    if metadata[gene_col].duplicated().any():
-        raise ValueError("gene_metadata must contain one row per gene")
-    if set(metadata[gene_col]) != set(ordered_genes):
-        absent = sorted(set(ordered_genes) - set(metadata[gene_col]), key=str)
-        raise ValueError(f"gene_metadata is missing genes: {absent}")
-    metadata[tsss_col] = pd.to_numeric(metadata[tsss_col], errors="coerce")
-    if metadata[tsss_col].isna().any() or not np.isfinite(metadata[tsss_col]).all():
-        raise ValueError(f"{tsss_col} values must be numeric, complete, and finite")
-    if metadata[tsss_col].duplicated().any():
-        raise ValueError(f"{tsss_col} values must be unique across genes")
-    if label_col is not None and metadata[label_col].isna().any():
-        raise ValueError(f"{label_col} values must be complete")
-    metadata = metadata.sort_values(tsss_col).reset_index(drop=True)
+    metadata = validate_gene_metadata(
+        gene_metadata, ordered_genes, gene_col=gene_col, tsss_col=tsss_col, label_col=label_col
+    )
     slope_genes = tuple(metadata[gene_col])
     x = metadata[tsss_col].to_numpy(dtype=float)
     centered_x = x - x.mean()

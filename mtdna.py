@@ -79,7 +79,7 @@ def canonical_order(
     selected = tuple(genes)
     if max_genes is not None and not min_genes <= len(selected) <= max_genes:
         raise ValueError(f"genes must contain between {min_genes} and {max_genes} entries")
-    if len(selected) < min_genes:
+    if max_genes is None and len(selected) < min_genes:
         raise ValueError(f"genes must contain at least {min_genes} entries")
     if len(set(selected)) != len(selected):
         raise ValueError(f"genes must be unique: {selected}")
@@ -97,9 +97,7 @@ def gene_metadata_frame(genes: Iterable[str], *, plot_label: bool = False):
 
     import pandas as pd
 
-    ordered = canonical_order(genes)
-    if len(ordered) < 2:
-        raise ValueError("arc positions need at least two genes")
+    ordered = canonical_order(genes, min_genes=2)
     records = [GENES_BY_KEY[key] for key in ordered]
     arc_labels = ["beginning"] + ["middle"] * (len(records) - 2) + ["end"]
     frame = pd.DataFrame(
@@ -123,6 +121,35 @@ def gene_metadata_frame(genes: Iterable[str], *, plot_label: bool = False):
     return frame
 
 
+def validate_gene_metadata(gene_metadata, genes, *, gene_col, tsss_col, label_col):
+    """Select one complete, finite position per gene and sort by position"""
+
+    import numpy as np
+    import pandas as pd
+
+    columns = [gene_col, tsss_col]
+    if label_col is not None:
+        columns.append(label_col)
+    missing = set(columns).difference(gene_metadata.columns)
+    if missing:
+        raise ValueError(f"gene_metadata is missing columns: {sorted(missing)}")
+    metadata = gene_metadata.loc[gene_metadata[gene_col].isin(genes), columns].copy()
+    if metadata[gene_col].duplicated().any():
+        raise ValueError("gene_metadata must contain one row per gene")
+    absent = set(genes).difference(metadata[gene_col])
+    if absent:
+        raise ValueError(f"gene_metadata is missing genes: {sorted(absent)}")
+    positions = pd.to_numeric(metadata[tsss_col], errors="coerce")
+    if not np.isfinite(positions.to_numpy(dtype=float, na_value=np.nan)).all():
+        raise ValueError(f"{tsss_col} values must be numeric, complete, and finite")
+    if label_col is not None and metadata[label_col].isna().any():
+        raise ValueError(f"{label_col} values must be complete")
+    if positions.duplicated().any():
+        raise ValueError(f"{tsss_col} values must be unique across genes")
+    metadata[tsss_col] = positions
+    return metadata.sort_values(tsss_col).reset_index(drop=True)
+
+
 __all__ = [
     "MTDNA_LENGTH",
     "ORIL_START",
@@ -135,4 +162,5 @@ __all__ = [
     "MAJOR_ARC_GENE_COLORS",
     "canonical_order",
     "gene_metadata_frame",
+    "validate_gene_metadata",
 ]

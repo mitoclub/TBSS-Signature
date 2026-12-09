@@ -27,7 +27,7 @@ if str(_REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPOSITORY_ROOT))
 
 from analysis_stats import bootstrap_estimates, holm_adjust
-from mtdna import DISPLAY_NAMES, canonical_order
+from mtdna import DISPLAY_NAMES, canonical_order, validate_gene_metadata
 from spectra import (
     COMPLEMENT,
     SBS12_ORDER,
@@ -409,7 +409,7 @@ def plot_tsss_gradient(
     if unknown_mutations:
         raise ValueError(f"Unknown mutations: {sorted(unknown_mutations)}")
 
-    metadata = _validate_gene_metadata(
+    metadata = validate_gene_metadata(
         gene_metadata,
         info.genes,
         gene_col=gene_col,
@@ -524,7 +524,7 @@ def summarize_tsss_slopes(
         value_col=value_col,
         require_sum_to_one=require_sum_to_one,
     )
-    metadata = _validate_gene_metadata(
+    metadata = validate_gene_metadata(
         gene_metadata,
         info.genes,
         gene_col=gene_col,
@@ -1089,36 +1089,6 @@ def resolve_palette(
     if len(colors) < len(genes):
         raise ValueError("Palette sequence has fewer colors than genes")
     return dict(zip(genes, colors))
-
-
-def _validate_gene_metadata(
-    gene_metadata: pd.DataFrame,
-    genes: Sequence[str],
-    *,
-    gene_col: str,
-    tsss_col: str,
-    label_col: str,
-) -> pd.DataFrame:
-    required = {gene_col, tsss_col, label_col}
-    missing = required.difference(gene_metadata.columns)
-    if missing:
-        raise ValueError(f"gene_metadata is missing columns: {sorted(missing)}")
-    metadata = gene_metadata.loc[
-        gene_metadata[gene_col].isin(genes), [gene_col, tsss_col, label_col]
-    ].copy()
-    if metadata[gene_col].duplicated().any():
-        raise ValueError("gene_metadata must contain one row per gene")
-    if set(metadata[gene_col]) != set(genes):
-        missing_genes = sorted(set(genes) - set(metadata[gene_col]), key=str)
-        raise ValueError(f"gene_metadata is missing genes: {missing_genes}")
-    metadata[tsss_col] = pd.to_numeric(metadata[tsss_col], errors="coerce")
-    if metadata[[tsss_col, label_col]].isna().any().any():
-        raise ValueError("TSSS proxy values and display labels must be complete")
-    if not np.isfinite(metadata[tsss_col]).all():
-        raise ValueError("TSSS proxy values must be finite")
-    if metadata[tsss_col].duplicated().any():
-        raise ValueError("TSSS proxy values must be unique across genes")
-    return metadata.sort_values(tsss_col).reset_index(drop=True)
 
 
 __all__ = [

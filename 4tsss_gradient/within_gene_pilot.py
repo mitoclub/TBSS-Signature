@@ -3,6 +3,7 @@
 from pathlib import Path
 import sys
 
+import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -14,6 +15,7 @@ for directory in (ROOT, ROOT / "3compare_t_genes", ROOT / "6amino_acid_shift"):
     sys.path.insert(0, str(directory))
 
 from amino_acid_shift import TABLE2
+from analysis_plots import AMINO_ACID_PLOT_STYLE
 from analysis_stats import bootstrap_estimates
 from mtdna import DISPLAY_NAMES, canonical_order
 from mutation_comparison import SBS12_ORDER, orient_substitutions_to_heavy_strand
@@ -214,11 +216,12 @@ if __name__ == "__main__":
         summary["NWindows"].eq(3) & summary["MinEndpointWeight"].eq(0)
         & summary["Comparison"].eq("Complementary")
     ]
+    mpl.rcParams.update(AMINO_ACID_PLOT_STYLE)
     fig, axes = plt.subplots(1, 2, figsize=(10, 4), sharex=True, sharey=True)
-    marks = (("All synonymous", -0.14, "o", "#0072B2"), ("Fourfold", 0.14, "^", "#C65A22"))
+    marks = (("All synonymous", -0.14, "o", "#2A78D6"), ("Fourfold", 0.14, "^", "#EB6834"))
     positions = np.arange(len(GENES))
     for ax, (target, (other,)) in zip(axes, COMPLEMENTARY_PAIRS.items()):
-        ax.axvline(0, color="#7F8993", linewidth=1, linestyle="--")
+        ax.axvline(0, color="#8C949D", linewidth=1, linestyle="--")
         for scope, shift, marker, color in marks:
             selected = main.loc[
                 main["Target"].eq(target) & main["SiteSet"].eq(scope)
@@ -229,15 +232,16 @@ if __name__ == "__main__":
                 xerr=np.stack((mean - selected["CI95LowPP"], selected["CI95HighPP"] - mean)),
                 fmt=marker, color=color, markersize=6, capsize=3, label=scope,
             )
-        ax.set_title(f"{target} share of {target} + {other}", loc="left", fontsize=11)
+        ax.set_title(f"{target} share of {target} + {other}", loc="left", fontsize=10, fontweight="semibold")
         ax.set_yticks(positions, [DISPLAY_NAMES[gene] for gene in GENES])
         ax.set_ylim(len(GENES) - 0.5, -0.5)
         ax.grid(axis="x", color="#DDE2E7", linewidth=0.6)
         ax.spines[["top", "right", "left"]].set_visible(False)
         ax.tick_params(axis="y", length=0)
         ax.set_xlabel("Last minus first third (percentage points)")
-    fig.suptitle("Within-gene shift in reconstructed transition shares", x=0.1, ha="left")
-    fig.text(0.1, 0.88, "Paired species means and 95% species-bootstrap intervals", color="#45515D")
+    fig.suptitle("Within-gene shift in reconstructed transition shares", x=0.1, ha="left",
+                 fontsize=14, fontweight="bold")
+    fig.text(0.1, 0.88, "Paired species means and 95% species-bootstrap intervals", fontsize=9, color="#5F6872")
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="lower center", ncols=2, frameon=False)
     fig.subplots_adjust(left=0.1, right=0.98, top=0.78, bottom=0.24, wspace=0.15)

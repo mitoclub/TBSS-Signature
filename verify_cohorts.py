@@ -120,7 +120,6 @@ if __name__ == "__main__":
         rebuilt = gene_metadata_frame(
             saved["Gene"], plot_label="plot_label" in saved.columns
         )
-        assert list(saved["Gene"]) == list(rebuilt["Gene"]), table_path
         pd.testing.assert_frame_equal(
             saved.reset_index(drop=True),
             rebuilt[saved.columns].reset_index(drop=True),

@@ -53,8 +53,6 @@ if __name__ == "__main__":
     if missing:
         raise ValueError(f"Matched SBS192 table is missing columns: {sorted(missing)}")
     data = data.loc[data["Gene"].isin(genes)].copy()
-    if data.empty:
-        raise ValueError("Matched SBS192 table contains no requested genes")
     if set(data["Gene"]) != set(genes):
         absent = sorted(set(genes).difference(data["Gene"]))
         raise ValueError(f"Matched SBS192 table is missing genes: {absent}")
@@ -91,7 +89,7 @@ if __name__ == "__main__":
         .reset_index()
     )
     sizes = mean_long.groupby("Gene", sort=False).size().reindex(genes)
-    if sizes.isna().any() or not sizes.eq(192).all():
+    if not sizes.eq(192).all():
         raise ValueError("Each mean gene spectrum must contain 192 contexts")
     sums = mean_long.groupby("Gene", sort=False)["Weight"].sum().reindex(genes)
     if not np.allclose(sums.to_numpy(), 1.0, atol=1e-8, rtol=0):
