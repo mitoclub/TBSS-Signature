@@ -6,7 +6,7 @@ Equal-class weighting averages class estimates with equal weight.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 import re
 from pathlib import Path

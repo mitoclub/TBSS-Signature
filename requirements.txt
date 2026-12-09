@@ -7,8 +7,9 @@ pandas==2.3.3
 pillow==12.1.0
 scipy==1.17.0
 seaborn==0.13.2
-# Stage 7 logistic models
+# Stage 7 logistic models and topology alignment
 statsmodels==0.14.6
+biopython==1.86
 
 # Install JupyterLab separately to run the notebooks
 ipykernel==7.1.0

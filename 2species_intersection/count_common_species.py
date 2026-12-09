@@ -66,8 +66,6 @@ def load_gene_species_profiles(
                 f"Available classes: {available_classes}"
             )
 
-    if selected_spectra.empty:
-        raise ValueError(f"No spectrum rows found in {input_path}")
     validate_spectrum_profiles(selected_spectra, SBS12_ORDER)
 
     # Retain the source class so the selected taxonomic scope can be verified
@@ -206,8 +204,6 @@ if __name__ == "__main__":
         .drop_duplicates()
         .rename(columns={"Species": "species", "Class": "taxonomic_class"})
     )
-    if species_classes["species"].duplicated().any():
-        raise ValueError("A species identifier occurs in more than one class")
     intersection_members = intersection_members.merge(
         species_classes,
         on="species",

@@ -17,6 +17,7 @@ The analyses use two independent mammalian datasets.
 | [5. COSMIC assignment](5context192/signatures/README.md) | Fit COSMIC v3.3 SBS96 signatures to transformations of the matched mean gene spectra with SigProfilerAssignment and mSigAct | [run_all.py](5context192/signatures/run_all.py), then [SignatureAnalysis.ipynb](5context192/signatures/SignatureAnalysis.ipynb) | [Activities, priors, and concordance](5context192/signatures/results/), [figures](5context192/signatures/figures/) |
 | [6. Amino-acid ratios across genes](6amino_acid_shift/README.md) | Compare `(Asn + Lys) / Gly` and `Pro / (Phe + Leu[TTA/TTG])` across ten heavy-strand Major Arc genes in 1,932 taxa | [AminoAcidShift.ipynb](6amino_acid_shift/AminoAcidShift.ipynb) | Notebook tables, [figures](6amino_acid_shift/figures/) |
 | [7. Amino-acid gradients within proteins](7amino_acid_gradient/README.md) | Fit one logistic model per taxon, gene, and amino-acid category along the N- to C-terminal axis | [AminoAcidGradient.ipynb](7amino_acid_gradient/AminoAcidGradient.ipynb) | Notebook tables, [figures](7amino_acid_gradient/figures/) |
+| [7. Membrane-topology pilot](7amino_acid_gradient/topology/README.md) | Compare gradients in helices with those outside helices or in annotated intermembrane regions | [TopologyGradients.ipynb](7amino_acid_gradient/topology/TopologyGradients.ipynb) | Notebook tables and figures, [exports](7amino_acid_gradient/topology/results/) |
 
 ## Data and dependencies
 
@@ -74,9 +75,8 @@ as the working directory. Exported figures go into the corresponding stage.
   `python 6amino_acid_shift/verify_midori.py` to check the cached archives,
   derived data, and figures.
 
-Stage folders keep their saved tables under `data/` (or `results/` for
-COSMIC assignment) and plots under `figures/`. See each stage README for
-the output filenames and the method that produces them. The older exploratory
+The workflow table links the output folders. Each stage README gives the
+filenames and the method that produces them. The older exploratory
 COX1/CytB figures are described in the [historical stage-3 folder](3compare_t_genes/legacy_mammalia/README.md).
 
 Shared Python code lives at the repository root.

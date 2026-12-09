@@ -1,0 +1,148 @@
+{
+  "CO1": {
+    "accession": "P00395",
+    "source": "https://rest.uniprot.org/uniprotkb/P00395.json",
+    "uniprot_release": "2026_04",
+    "entry_version": 233,
+    "sequence_version": 1,
+    "sequence": "MFADRWLFSTNHKDIGTLYLLFGAWAGVLGTALSLLIRAELGQPGNLLGNDHIYNVIVTAHAFVMIFFMVMPIMIGGFGNWLVPLMIGAPDMAFPRMNNMSFWLLPPSLLLLLASAMVEAGAGTGWTVYPPLAGNYSHPGASVDLTIFSLHLAGVSSILGAINFITTIINMKPPAMTQYQTPLFVWSVLITAVLLLLSLPVLAAGITMLLTDRNLNTTFFDPAGGGDPILYQHLFWFFGHPEVYILILPGFGMISHIVTYYSGKKEPFGYMGMVWAMMSIGFLGFIVWAHHMFTVGMDVDTRAYFTSATMIIAIPTGVKVFSWLATLHGSNMKWSAAVLWALGFIFLFTVGGLTGIVLANSSLDIVLHDTYYVVAHFHYVLSMGAVFAIMGGFIHWFPLFSGYTLDQTYAKIHFTIMFIGVNLTFFPQHFLGLSGMPRRYSDYPDAYTTWNILSSVGSFISLTAVMLMIFMIWEAFASKRKVLMVEEPSMNLEWLYGCPPPYHTFEEPVYMKS",
+    "transmembrane": [[12, 40], [51, 86], [95, 117], [141, 170], [183, 212], [228, 261], [270, 286], [299, 327], [336, 357], [371, 400], [407, 433], [447, 478]],
+    "matrix": [[1, 11], [87, 94], [171, 182], [262, 269], [328, 335], [401, 406], [479, 513]],
+    "intermembrane": [[41, 50], [118, 140], [213, 227], [287, 298], [358, 370], [434, 446]],
+    "feature_evidence": {
+      "transmembrane": [{"evidenceCode": "ECO:0000250", "source": "UniProtKB", "id": "P00396"}],
+      "matrix": [{"evidenceCode": "ECO:0000269", "source": "PubMed", "id": "30030519"}],
+      "intermembrane": [{"evidenceCode": "ECO:0000269", "source": "PubMed", "id": "30030519"}]
+    }
+  },
+  "CO2": {
+    "accession": "P00403",
+    "source": "https://rest.uniprot.org/uniprotkb/P00403.json",
+    "uniprot_release": "2026_04",
+    "entry_version": 240,
+    "sequence_version": 1,
+    "sequence": "MAHAAQVGLQDATSPIMEELITFHDHALMIIFLICFLVLYALFLTLTTKLTNTNISDAQEMETVWTILPAIILVLIALPSLRILYMTDEVNDPSLTIKSIGHQWYWTYEYTDYGGLIFNSYMLPPLFLEPGDLRLLDVDNRVVLPIEAPIRMMITSQDVLHSWAVPTLGLKTDAIPGRLNQTTFTATRPGVYYGQCSEICGANHSFMPIVLELIPLKIFEMGPVFTL",
+    "transmembrane": [[15, 45], [60, 87]],
+    "matrix": [[46, 59]],
+    "intermembrane": [[1, 14], [88, 227]],
+    "feature_evidence": {
+      "transmembrane": [{"evidenceCode": "ECO:0000250", "source": "UniProtKB", "id": "P68530"}],
+      "matrix": [{"evidenceCode": "ECO:0000269", "source": "PubMed", "id": "30030519"}],
+      "intermembrane": [{"evidenceCode": "ECO:0000269", "source": "PubMed", "id": "30030519"}]
+    }
+  },
+  "A8": {
+    "accession": "P03928",
+    "source": "https://rest.uniprot.org/uniprotkb/P03928.json",
+    "uniprot_release": "2026_04",
+    "entry_version": 212,
+    "sequence_version": 1,
+    "sequence": "MPQLNTTVWPTMITPMLLTLFLITQLKMLNTNYHLPPSPKPMKMKNYNKPWEPKWTKICSLHSLPPQS",
+    "transmembrane": [[8, 21]],
+    "matrix": [],
+    "intermembrane": [],
+    "feature_evidence": {
+      "transmembrane": [{"evidenceCode": "ECO:0000255"}, {"evidenceCode": "ECO:0000269", "source": "PubMed", "id": "37244256"}, {"evidenceCode": "ECO:0007744", "source": "PDB", "id": "8H9V"}]
+    }
+  },
+  "A6": {
+    "accession": "P00846",
+    "source": "https://rest.uniprot.org/uniprotkb/P00846.json",
+    "uniprot_release": "2026_04",
+    "entry_version": 229,
+    "sequence_version": 1,
+    "sequence": "MNENLFASFIAPTILGLPAAVLIILFPPLLIPTSKYLINNRLITTQQWLIKLTSKQMMTMHNTKGRTWSLMLVSLIIFIATTNLLGLLPHSFTPTTQLSMNLAMAIPLWAGTVIMGFRSKIKNALAHFLPQGTPTPLIPMLVIIETISLLIQPMALAVRLTANITAGHLLMHLIGSATLAMSTINLPSTLIIFTILILLTILEIAVALIQAYVFTLLVSLYLHDNT",
+    "transmembrane": [[6, 26], [68, 88], [97, 117], [138, 158], [164, 184], [189, 209]],
+    "matrix": [],
+    "intermembrane": [],
+    "feature_evidence": {
+      "transmembrane": [{"evidenceCode": "ECO:0000255"}]
+    }
+  },
+  "CO3": {
+    "accession": "P00414",
+    "source": "https://rest.uniprot.org/uniprotkb/P00414.json",
+    "uniprot_release": "2026_04",
+    "entry_version": 221,
+    "sequence_version": 2,
+    "sequence": "MTHQSHAYHMVKPSPWPLTGALSALLMTSGLAMWFHFHSMTLLMLGLLTNTLTMYQWWRDVTRESTYQGHHTPPVQKGLRYGMILFITSEVFFFAGFFWAFYHSSLAPTPQLGGHWPPTGITPLNPLEVPLLNTSVLLASGVSITWAHHSLMENNRNQMIQALLITILLGLYFTLLQASEYFESPFTISDGIYGSTFFVATGFHGLHVIIGSTFLTICFIRQLMFHFTSKHHFGFEAAAWYWHFVDVVWLFLYVSIYWWGS",
+    "transmembrane": [[16, 34], [41, 66], [73, 105], [129, 152], [156, 183], [191, 223], [233, 256]],
+    "matrix": [[1, 15], [67, 72], [153, 155], [224, 232]],
+    "intermembrane": [[35, 40], [106, 128], [184, 190], [257, 261]],
+    "feature_evidence": {
+      "transmembrane": [{"evidenceCode": "ECO:0000250", "source": "UniProtKB", "id": "P00415"}],
+      "matrix": [{"evidenceCode": "ECO:0000269", "source": "PubMed", "id": "30030519"}],
+      "intermembrane": [{"evidenceCode": "ECO:0000269", "source": "PubMed", "id": "30030519"}]
+    }
+  },
+  "ND3": {
+    "accession": "P03897",
+    "source": "https://rest.uniprot.org/uniprotkb/P03897.json",
+    "uniprot_release": "2026_04",
+    "entry_version": 195,
+    "sequence_version": 1,
+    "sequence": "MNFALILMINTLLALLLMIITFWLPQLNGYMEKSTPYECGFDPMSPARVPFSMKFFLVAITFLLFDLEIALLLPLPWALQTTNLPLMVMSSLLLIIILALSLAYEWLQKGLDWTE",
+    "transmembrane": [[3, 23], [55, 75], [84, 104]],
+    "matrix": [],
+    "intermembrane": [],
+    "feature_evidence": {
+      "transmembrane": [{"evidenceCode": "ECO:0000255"}]
+    }
+  },
+  "ND4L": {
+    "accession": "P03901",
+    "source": "https://rest.uniprot.org/uniprotkb/P03901.json",
+    "uniprot_release": "2026_04",
+    "entry_version": 200,
+    "sequence_version": 1,
+    "sequence": "MPLIYMNIMLAFTISLLGMLVYRSHLMSSLLCLEGMMLSLFIMATLMTLNTHSLLANIVPIAMLVFAACEAAVGLALLVSISNTYGLDYVHNLNLLQC",
+    "transmembrane": [[1, 21], [29, 49], [58, 78]],
+    "matrix": [],
+    "intermembrane": [],
+    "feature_evidence": {
+      "transmembrane": [{"evidenceCode": "ECO:0000255"}]
+    }
+  },
+  "ND4": {
+    "accession": "P03905",
+    "source": "https://rest.uniprot.org/uniprotkb/P03905.json",
+    "uniprot_release": "2026_04",
+    "entry_version": 218,
+    "sequence_version": 1,
+    "sequence": "MLKLIVPTIMLLPLTWLSKKHMIWINTTTHSLIISIIPLLFFNQINNNLFSCSPTFSSDPLTTPLLMLTTWLLPLTIMASQRHLSSEPLSRKKLYLSMLISLQISLIMTFTATELIMFYIFFETTLIPTLAIITRWGNQPERLNAGTYFLFYTLVGSLPLLIALIYTHNTLGSLNILLLTLTAQELSNSWANNLMWLAYTMAFMVKMPLYGLHLWLPKAHVEAPIAGSMVLAAVLLKLGGYGMMRLTLILNPLTKHMAYPFLVLSLWGMIMTSSICLRQTDLKSLIAYSSISHMALVVTAILIQTPWSFTGAVILMIAHGLTSSLLFCLANSNYERTHSRIMILSQGLQTLLPLMAFWWLLASLANLALPPTINLLGELSVLVTTFSWSNITLLLTGLNMLVTALYSLYMFTTTQWGSLTHHINNMKPSFTRENTLMFMHLSPILLLSLNPDIITGFSS",
+    "transmembrane": [[22, 42], [60, 80], [102, 122], [145, 165], [196, 216], [224, 244], [257, 277], [284, 303], [308, 330], [351, 371], [391, 411]],
+    "matrix": [],
+    "intermembrane": [],
+    "feature_evidence": {
+      "transmembrane": [{"evidenceCode": "ECO:0000255"}]
+    }
+  },
+  "ND5": {
+    "accession": "P03915",
+    "source": "https://rest.uniprot.org/uniprotkb/P03915.json",
+    "uniprot_release": "2026_04",
+    "entry_version": 226,
+    "sequence_version": 2,
+    "sequence": "MTMHTTMTTLTLTSLIPPILTTLVNPNKKNSYPHYVKSIVASTFIISLFPTTMFMCLDQEVIISNWHWATTQTTQLSLSFKLDYFSMMFIPVALFVTWSIMEFSLWYMNSDPNINQFFKYLLIFLITMLILVTANNLFQLFIGWEGVGIMSFLLISWWYARADANTAAIQAILYNRIGDIGFILALAWFILHSNSWDPQQMALLNANPSLTPLLGLLLAAAGKSAQLGLHPWLPSAMEGPTPVSALLHSSTMVVAGIFLLIRFHPLAENSPLIQTLTLCLGAITTLFAAVCALTQNDIKKIVAFSTSSQLGLMMVTIGINQPHLAFLHICTHAFFKAMLFMCSGSIIHNLNNEQDIRKMGGLLKTMPLTSTSLTIGSLALAGMPFLTGFYSKDHIIETANMSYTNAWALSITLIATSLTSAYSTRMILLTLTGQPRFPTLTNINENNPTLLNPIKRLAAGSLFAGFLITNNISPASPFQTTIPLYLKLTALAVTFLGLLTALDLNYLTNKLKMKSPLCTFYFSNMLGFYPSITHRTIPYLGLLTSQNLPLLLLDLTWLEKLLPKTISQHQISTSIITSTQKGMIKLYFLSFFFPLILTLLLIT",
+    "transmembrane": [[38, 58], [87, 107], [122, 142], [144, 160], [171, 191], [211, 233], [241, 261], [272, 292], [301, 320], [325, 347], [370, 390], [407, 429], [458, 478], [482, 502], [582, 602]],
+    "matrix": [],
+    "intermembrane": [],
+    "feature_evidence": {
+      "transmembrane": [{"evidenceCode": "ECO:0000255"}]
+    }
+  },
+  "Cytb": {
+    "accession": "P00156",
+    "source": "https://rest.uniprot.org/uniprotkb/P00156.json",
+    "uniprot_release": "2026_04",
+    "entry_version": 242,
+    "sequence_version": 2,
+    "sequence": "MTPMRKTNPLMKLINHSFIDLPTPSNISAWWNFGSLLGACLILQITTGLFLAMHYSPDASTAFSSIAHITRDVNYGWIIRYLHANGASMFFICLFLHIGRGLYYGSFLYSETWNIGIILLLATMATAFMGYVLPWGQMSFWGATVITNLLSAIPYIGTDLVQWIWGGYSVDSPTLTRFFTFHFILPFIIAALATLHLLFLHETGSNNPLGITSHSDKITFHPYYTIKDALGLLLFLLSLMTLTLFSPDLLGDPDNYTLANPLNTPPHIKPEWYFLFAYTILRSVPNKLGGVLALLLSILILAMIPILHMSKQQSMMFRPLSQSLYWLLAADLLILTWIGGQPVSYPFTIIGQVASVLYFTTILILMPTISLIENKMLKWA",
+    "transmembrane": [[33, 53], [77, 98], [113, 133], [178, 198], [226, 246], [288, 308], [320, 340], [347, 367]],
+    "matrix": [],
+    "intermembrane": [],
+    "feature_evidence": {
+      "transmembrane": [{"evidenceCode": "ECO:0000250", "source": "UniProtKB", "id": "P00157"}]
+    }
+  }
+}
