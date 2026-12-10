@@ -13,6 +13,49 @@ COMPLEMENT = str.maketrans("ACGT", "TGCA")
 SBS12_ORDER = tuple(f"{ref}>{alt}" for ref in BASE_ORDER for alt in BASE_ORDER if ref != alt)
 
 
+def orient_substitutions_to_heavy_strand(
+    data: pd.DataFrame,
+    *,
+    mutation_col: str = "Mut",
+    keep_original: bool = True,
+    original_col: str = "Mut_raw",
+) -> pd.DataFrame:
+    """Complement coding-strand labels once to obtain heavy-strand notation"""
+
+    if mutation_col not in data.columns:
+        raise ValueError(f"Missing mutation column: {mutation_col!r}")
+    result = data.copy()
+    if keep_original:
+        if original_col in result.columns and original_col != mutation_col:
+            raise ValueError(
+                f"Cannot preserve source labels: {original_col!r} already exists"
+            )
+        result[original_col] = result[mutation_col]
+    labels = result[mutation_col]
+    if isinstance(labels.dtype, pd.CategoricalDtype):
+        # Validate declared categories even when the matching rows are absent
+        unique_labels = labels.cat.categories.to_list()
+        if labels.isna().any():
+            unique_labels.append(np.nan)
+    elif labels.empty:
+        return result
+    else:
+        unique_labels = labels.unique()
+    complemented = {}
+    for label in unique_labels:
+        substitution = str(label)
+        if (
+            len(substitution) != 3
+            or substitution[1] != ">"
+            or substitution[0] not in "ACGT"
+            or substitution[2] not in "ACGT"
+        ):
+            raise ValueError(f"Invalid single-base substitution label: {label!r}")
+        complemented[label] = substitution.translate(COMPLEMENT)
+    result[mutation_col] = labels.map(complemented)
+    return result
+
+
 def species_per_gene(
     data: pd.DataFrame, *, gene_col: str = "Gene", species_col: str = "Species"
 ) -> dict[str, set]:

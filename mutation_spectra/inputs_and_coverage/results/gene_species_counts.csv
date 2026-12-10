@@ -1,0 +1,5 @@
+taxonomic_scope,source_file,gene,n_species
+Mammalia,mutation_spectra/inputs_and_coverage/source_data/MutSpecVertebrates12.csv.gz,Cytb,791
+Mammalia,mutation_spectra/inputs_and_coverage/source_data/MutSpecVertebrates12.csv.gz,ND2,126
+Mammalia,mutation_spectra/inputs_and_coverage/source_data/MutSpecVertebrates12.csv.gz,CO1,112
+Mammalia,mutation_spectra/inputs_and_coverage/source_data/MutSpecVertebrates12.csv.gz,CO3,71

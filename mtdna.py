@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from typing import Iterable
 
@@ -150,6 +151,49 @@ def validate_gene_metadata(gene_metadata, genes, *, gene_col, tsss_col, label_co
     return metadata.sort_values(tsss_col).reset_index(drop=True)
 
 
+# NCBI vertebrate mitochondrial translation table 2
+TABLE2 = {
+    "TTT": "F", "TTC": "F", "TTA": "L", "TTG": "L",
+    "TCT": "S", "TCC": "S", "TCA": "S", "TCG": "S",
+    "TAT": "Y", "TAC": "Y", "TAA": "*", "TAG": "*",
+    "TGT": "C", "TGC": "C", "TGA": "W", "TGG": "W",
+    "CTT": "L", "CTC": "L", "CTA": "L", "CTG": "L",
+    "CCT": "P", "CCC": "P", "CCA": "P", "CCG": "P",
+    "CAT": "H", "CAC": "H", "CAA": "Q", "CAG": "Q",
+    "CGT": "R", "CGC": "R", "CGA": "R", "CGG": "R",
+    "ATT": "I", "ATC": "I", "ATA": "M", "ATG": "M",
+    "ACT": "T", "ACC": "T", "ACA": "T", "ACG": "T",
+    "AAT": "N", "AAC": "N", "AAA": "K", "AAG": "K",
+    "AGT": "S", "AGC": "S", "AGA": "*", "AGG": "*",
+    "GTT": "V", "GTC": "V", "GTA": "V", "GTG": "V",
+    "GCT": "A", "GCC": "A", "GCA": "A", "GCG": "A",
+    "GAT": "D", "GAC": "D", "GAA": "E", "GAG": "E",
+    "GGT": "G", "GGC": "G", "GGA": "G", "GGG": "G",
+}
+TABLE2_STARTS = frozenset(("ATT", "ATC", "ATA", "ATG", "GTG"))
+
+
+def count_amino_acids(protein: str, coding_cds: str) -> tuple[Counter[str], int]:
+    """Count amino acids and leucines encoded by TTA or TTG"""
+
+    leu_ttr = sum(
+        coding_cds[index:index + 3] in {"TTA", "TTG"}
+        for index in range(0, len(coding_cds) - 2, 3)
+    )
+    return Counter(protein.rstrip("*")), leu_ttr
+
+
+def translate_table2(coding_sequence: str, *, apply_start_rule: bool = True) -> str:
+    """Translate complete codons with vertebrate mitochondrial table 2"""
+
+    sequence = str(coding_sequence).upper()
+    codons = [sequence[index:index + 3] for index in range(0, len(sequence) - 2, 3)]
+    protein = [TABLE2.get(codon, "X") for codon in codons]
+    if apply_start_rule and codons and codons[0] in TABLE2_STARTS:
+        protein[0] = "M"
+    return "".join(protein)
+
+
 __all__ = [
     "MTDNA_LENGTH",
     "ORIL_START",
@@ -160,6 +204,10 @@ __all__ = [
     "DISPLAY_NAMES",
     "MAJOR_ARC_HEAVY_STRAND",
     "MAJOR_ARC_GENE_COLORS",
+    "TABLE2",
+    "TABLE2_STARTS",
+    "count_amino_acids",
+    "translate_table2",
     "canonical_order",
     "gene_metadata_frame",
     "validate_gene_metadata",

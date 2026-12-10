@@ -1,106 +1,91 @@
 # TBSS-Signature
 
-This repository examines whether mammalian mitochondrial mutation spectra and
-amino-acid composition vary along the mitochondrial Major Arc, and whether
-the abundance of selected amino acids changes along individual proteins.
-The analyses use two independent mammalian datasets.
+This repository studies how mammalian mitochondrial mutation spectra and
+sequence composition vary across genes and positions. It has two workflows
+with independent inputs.
 
-## Find an analysis
+```text
+mutation_spectra/           # Reconstructed substitutions from NeMu
+├── inputs_and_coverage/    # Source tables and overlap of sampled species
+├── gene_comparison/        # Paired SBS12 comparison of COX1 and CytB
+├── positional_analysis/    # Major Arc contrasts and a within-gene pilot
+└── sequence_context/       # Trinucleotide contexts (SBS192)
+    └── signatures/         # Optional COSMIC assignment
 
-| Stage and methods | What it calculates | Run | Inspect the saved results |
-| --- | --- | --- | --- |
-| [1. Input checks](1init_data/README.md) | Inspect the supplied mutation spectra and available mammalian genes | [Check192spec.ipynb](1init_data/Check192spec.ipynb) | Notebook displays |
-| [2. Species overlap](2species_intersection/README.md) | Find species with usable 12-component spectra for every gene in a combination | [count_common_species.py](2species_intersection/count_common_species.py) for tables, [CommonSpeciesStatistics.ipynb](2species_intersection/CommonSpeciesStatistics.ipynb) for the plot | [Cohort counts](2species_intersection/data/species_intersection_counts.csv), [members](2species_intersection/data/species_intersection_members.csv), [figure](2species_intersection/figures/) |
-| [3. Paired gene comparison](3compare_t_genes/README.md) | Compare COX1 and CytB across 104 matched species using 12-component spectra, opportunity-adjusted differences, and substitution ratios | [CompareTGenes.ipynb](3compare_t_genes/CompareTGenes.ipynb) | [Tables and paired tests](3compare_t_genes/data/), [figures](3compare_t_genes/figures/) |
-| [4. Mutation gradients](4tsss_gradient/README.md) | Estimate within-species trends along the DssH positional proxy for COX1, COX3, and CytB across 52 matched species | [TSSSMutationGradient.ipynb](4tsss_gradient/TSSSMutationGradient.ipynb) | [Gene and slope summaries](4tsss_gradient/data/), [figures](4tsss_gradient/figures/) |
-| [5. Sequence context](5context192/README.md) | Test how 192-component spectra and the distribution of flanking contexts vary across the three genes in 52 matched species | [Context192MatchedGenes.ipynb](5context192/Context192MatchedGenes.ipynb) | [Context QC and summaries](5context192/data/), [figures](5context192/figures/) |
-| [5. COSMIC assignment](5context192/signatures/README.md) | Fit COSMIC v3.3 SBS96 signatures to transformations of the matched mean gene spectra with SigProfilerAssignment and mSigAct | [run_all.py](5context192/signatures/run_all.py), then [SignatureAnalysis.ipynb](5context192/signatures/SignatureAnalysis.ipynb) | [Activities, priors, and concordance](5context192/signatures/results/), [figures](5context192/signatures/figures/) |
-| [6. Amino-acid ratios across genes](6amino_acid_shift/README.md) | Compare `(Asn + Lys) / Gly` and `Pro / (Phe + Leu[TTA/TTG])` across ten heavy-strand Major Arc genes in 1,932 taxa | [AminoAcidShift.ipynb](6amino_acid_shift/AminoAcidShift.ipynb) | Notebook tables, [figures](6amino_acid_shift/figures/) |
-| [7. Amino-acid gradients within proteins](7amino_acid_gradient/README.md) | Fit one logistic model per taxon, gene, and amino-acid category along the N- to C-terminal axis | [AminoAcidGradient.ipynb](7amino_acid_gradient/AminoAcidGradient.ipynb) | Notebook tables, [figures](7amino_acid_gradient/figures/) |
-| [7. Membrane-topology pilot](7amino_acid_gradient/topology/README.md) | Compare gradients in helices with those outside helices or in annotated intermembrane regions | [TopologyGradients.ipynb](7amino_acid_gradient/topology/TopologyGradients.ipynb) | Notebook tables and figures, [exports](7amino_acid_gradient/topology/results/) |
-| [8. Synonymous codon endings](8fourfold_codons/README.md) | Test whether T among C/T codons and G among A/G codons increase or decrease from the first to the last third for each gene and amino acid | [Stage 8 notebook](8fourfold_codons/FourfoldCodonEndings.ipynb) | [Paired tests, counts and figure](8fourfold_codons/results/) |
+sequence_composition/      # Modern mitochondrial CDS and proteins from MIDORI2
+├── cohort/                 # Shared, validated CDS and protein pairs
+├── between_genes/          # Amino-acid ratios across genes
+├── within_proteins/        # Amino-acid gradients along proteins
+│   └── topology/           # Optional comparison by membrane region
+└── synonymous_codons/      # Codon endings in the first and last gene thirds
+```
 
-## Data and dependencies
+## Start from a fresh checkout
 
-**Mutation spectra.** [Stage 1](1init_data/README.md) stores the supplied
-phylogeny-derived substitution tables. Stages 2–4 read the tracked
-[12-component table](1init_data/data/MutSpecVertebrates12.csv.gz). Stage 5
-reads the [192-component table](1init_data/data/MutSpecVertebrates192.csv.gz).
-Each analysis selects `Mammalia`; its gene comparisons use the intersection
-of species across the selected genes. Stage 2 reports overlap, and stages 3–5
-form their own cohorts directly from their respective source tables. Stage 4
-shares analysis code with stage 3. COSMIC assignment takes the
-[matched SBS192 table](5context192/data/matched_192_spectra_CO1_CO3_Cytb.csv.gz)
-generated by stage 5.
-
-**Mitochondrial sequences.** Stages 6–8 read the tracked
-[QC-passing CDS/protein pairs](6amino_acid_shift/data/derived_midori/midori_gene_sequences.csv.gz)
-from MIDORI2 `GenBank272_2026-06-07` (GB272). The sequence cohort is built from
-MIDORI2 and is independent of the mutation-spectrum cohorts. Stage 7 uses
-the same sequence table as stage 6 and can run on its own. The
-[archive manifest](6amino_acid_shift/data/derived_midori/midori_file_manifest.csv)
-records the source URLs, sizes, and SHA-256 hashes for rebuilding that table.
-
-## Run from a fresh checkout
-
-Use Python 3.12 with [the project requirements](requirements.txt). From the
-repository root, create a virtual environment with `python -m venv .venv`.
-Activate it with `source .venv/bin/activate` on Linux or macOS, or
-`.\.venv\Scripts\Activate.ps1` in Windows PowerShell. Then install the
-dependencies and start JupyterLab.
+From the repository root, create a Python 3.12 environment with
+`python -m venv .venv`. Activate it with `source .venv/bin/activate` on macOS
+or Linux, or `.\.venv\Scripts\Activate.ps1` in Windows PowerShell. Then run:
 
 ```bash
 python -m pip install -r requirements.txt jupyterlab
 python -m jupyterlab
 ```
 
-The main notebooks accept the repository root or their stage folder
-as the working directory. Exported figures go into the corresponding stage.
+Open the notebook for your question and select **Run All**. Each workflow
+lists its saved results and any separate commands for rebuilding an input.
 
-- **Stages 1–5.** For stage 2, run
-  `python 2species_intersection/count_common_species.py` from the root for
-  the three CSV tables and run its notebook for the plot.
-  Verify cohort membership, profile sizes, and saved DssH metadata with
-  `python verify_cohorts.py`.
-- **COSMIC assignment.** The tracked result tables are sufficient for the
-  report notebook. To refit the signatures, follow the
-  [Python and R setup and run instructions](5context192/signatures/README.md).
-- **Stages 6–8.** The tracked QC table is sufficient to reproduce the
-  figures. Stage 7 can export its result tables by setting `EXPORT_TABLES = True`.
-  Run `python 7amino_acid_gradient/verify_gradient.py` to check sequence
-  positions, model diagnostics, summaries, and saved outputs.
-- **Rebuild and verify the stage-6 input.** Download the 20 archives named in
-  the manifest into `6amino_acid_shift/data/midori/`. Run
-  `python 6amino_acid_shift/run_analysis.py` to rebuild the QC table and
-  manifest. After running the notebook, run
-  `python 6amino_acid_shift/verify_midori.py` to check the cached archives,
-  derived data, and figures.
+## Reconstructed mutation spectra
 
-The workflow table links the output folders. Each stage README gives the
-filenames and the method that produces them. The older exploratory
-COX1/CytB figures are described in the [historical stage-3 folder](3compare_t_genes/legacy_mammalia/README.md).
+The tracked [NeMu source tables](mutation_spectra/inputs_and_coverage/source_data/)
+contain the SBS12 and SBS192 profiles and the event and opportunity tables.
+The gene comparison, positional analysis and context analysis each match
+species from their own source profiles. The coverage notebook describes
+which species can be compared.
 
-Shared Python code lives at the repository root.
-[`spectra.py`](spectra.py) defines substitution labels, cohort matching and
-spectrum validation. [`analysis_stats.py`](analysis_stats.py) implements row
-resampling and Holm correction. [`analysis_plots.py`](analysis_plots.py)
-exports figure pairs. Stage-specific calculations and plots live with their
-analyses.
+| Analysis | Data and entry point | Saved results |
+| --- | --- | --- |
+| [Inputs and species coverage](mutation_spectra/inputs_and_coverage/README.md) | Source tables → [InspectSBS12.ipynb](mutation_spectra/inputs_and_coverage/InspectSBS12.ipynb), [CommonSpeciesStatistics.ipynb](mutation_spectra/inputs_and_coverage/CommonSpeciesStatistics.ipynb) and `python mutation_spectra/inputs_and_coverage/count_common_species.py` | [Cohort tables](mutation_spectra/inputs_and_coverage/results/) and [overlap figure](mutation_spectra/inputs_and_coverage/figures/) |
+| [Gene comparison](mutation_spectra/gene_comparison/README.md) | SBS12 → [CompareTGenes.ipynb](mutation_spectra/gene_comparison/CompareTGenes.ipynb) | [Tables](mutation_spectra/gene_comparison/results/) and [figures](mutation_spectra/gene_comparison/figures/) |
+| [Positional analysis](mutation_spectra/positional_analysis/README.md) | SBS12 → [TSSSMutationGradient.ipynb](mutation_spectra/positional_analysis/TSSSMutationGradient.ipynb) | [Tables](mutation_spectra/positional_analysis/results/) and [figures](mutation_spectra/positional_analysis/figures/) |
+| [Within-gene pilot](mutation_spectra/positional_analysis/README.md#within-gene-pilot) | Saved positional cohort and NeMu event weights → `python mutation_spectra/positional_analysis/within_gene_pilot.py` | [Window and effect tables](mutation_spectra/positional_analysis/results/) and [pilot figure](mutation_spectra/positional_analysis/figures/within_gene_pilot.png) |
+| [Sequence context](mutation_spectra/sequence_context/README.md) | SBS192 → [Context192MatchedGenes.ipynb](mutation_spectra/sequence_context/Context192MatchedGenes.ipynb) | [Tables](mutation_spectra/sequence_context/results/) and [figures](mutation_spectra/sequence_context/figures/) |
+| [COSMIC assignment](mutation_spectra/sequence_context/signatures/README.md) | Saved fits → [SignatureAnalysis.ipynb](mutation_spectra/sequence_context/signatures/SignatureAnalysis.ipynb). Refit from the matched SBS192 export with the documented Python and R workflow | [Tables](mutation_spectra/sequence_context/signatures/results/) and [figures](mutation_spectra/sequence_context/signatures/figures/) |
 
-## Coordinate scales and interpretation
+From the root, run `python verify_cohorts.py` to check the saved matched
+cohorts, profile sizes and position metadata. Earlier gene-comparison
+results are preserved in [legacy_mammalia](mutation_spectra/gene_comparison/legacy_mammalia/README.md).
 
-[`mtdna.py`](mtdna.py) defines mitochondrial gene order, display names, strands,
-and human rCRS coordinates (NC_012920.1). Tables use keys such as `CO1`,
-`CO3`, and `Cytb`. The corresponding figure labels are COX1, COX3, and CytB.
-Stages 4 and 5 use
-`2 × (gene midpoint − 5730) / 16569` as a proxy for single-stranded exposure of
-the heavy strand during replication. This linear coordinate applies downstream
-of OriL and can exceed 1. Stage 7 describes positions within each protein using
-`(i − 1) / (L − 1)`, where `i` is the residue index and `L` is validated protein
-length before masking.
+## Mitochondrial sequence composition
 
-Species share ancestry and mammalian clades are sampled unevenly. Paired
-comparisons control which species contribute to each gene, and the reported
-p-values and intervals describe these sampled cohorts under the models used.
-Gene identity, sequence composition, selection, and genome position can all
-contribute to the observed gradients.
+All three main notebooks read the same tracked
+[QC-passing CDS and protein pairs](sequence_composition/cohort/data/midori_gene_sequences.csv.gz)
+from MIDORI2 `GenBank272_2026-06-07` (GB272). Each notebook runs directly from
+this table. The [cohort guide](sequence_composition/cohort/README.md) explains
+how to obtain the archives and rebuild the table.
+
+| Analysis | Entry point | Saved results |
+| --- | --- | --- |
+| [Amino-acid ratios between genes](sequence_composition/between_genes/README.md) | [AminoAcidShift.ipynb](sequence_composition/between_genes/AminoAcidShift.ipynb) | Notebook tables and [figures](sequence_composition/between_genes/figures/) |
+| [Amino-acid gradients within proteins](sequence_composition/within_proteins/README.md) | [AminoAcidGradient.ipynb](sequence_composition/within_proteins/AminoAcidGradient.ipynb) | Notebook tables, [figures](sequence_composition/within_proteins/figures/) and optional table export |
+| [Membrane topology](sequence_composition/within_proteins/topology/README.md) | [TopologyGradients.ipynb](sequence_composition/within_proteins/topology/TopologyGradients.ipynb), using the saved human reference and shared model code | [Tables](sequence_composition/within_proteins/topology/results/) and [figures](sequence_composition/within_proteins/topology/figures/) |
+| [Synonymous codon endings](sequence_composition/synonymous_codons/README.md) | [SynonymousCodonEndings.ipynb](sequence_composition/synonymous_codons/SynonymousCodonEndings.ipynb) | [Tables](sequence_composition/synonymous_codons/results/) and [figures](sequence_composition/synonymous_codons/figures/) |
+
+Run `python sequence_composition/within_proteins/verify_gradient.py` from the
+root to check residue coordinates, model diagnostics and summaries.
+
+## Coordinate scales and shared code
+
+The positional and context analyses use
+`2 × (gene midpoint − 5730) / 16569` as a reference-based proxy for the time
+the heavy strand spends single-stranded. The coordinates come from the human
+rCRS (NC_012920.1). The linear scale applies downstream of OriL and can exceed
+one. Protein positions use `(i − 1) / (L − 1)`, where `L` is the validated
+protein length before masking.
+
+Pairing gives each comparison the same set of species across genes. Species
+share ancestry, and different genes also differ in composition, selection
+and structure. See each analysis guide for its interpretation and limits.
+
+Shared definitions and functions are in [mtdna.py](mtdna.py),
+[spectra.py](spectra.py), [analysis_stats.py](analysis_stats.py) and
+[analysis_plots.py](analysis_plots.py).

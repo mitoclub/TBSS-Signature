@@ -1,5 +1,5 @@
-# Stages 1–7, tested with Python 3.12 and 3.14 on Windows
-# COSMIC fitting uses 5context192/signatures/requirements.txt
+# Notebook environment
+# COSMIC fitting uses mutation_spectra/sequence_context/signatures/requirements.txt
 
 matplotlib==3.10.8
 numpy==2.3.5
@@ -7,7 +7,7 @@ pandas==2.3.3
 pillow==12.1.0
 scipy==1.17.0
 seaborn==0.13.2
-# Stage 7 logistic models and topology alignment
+# Logistic models and topology alignment
 statsmodels==0.14.6
 biopython==1.86
 

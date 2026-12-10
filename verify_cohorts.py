@@ -1,4 +1,4 @@
-"""Check saved mammalian cohorts, profile sizes and DssH tables for stages 2–5
+"""Check mammalian mutation-spectrum cohorts, profile sizes and DssH tables
 
 Run from the repository root with `python verify_cohorts.py`
 """
@@ -14,34 +14,36 @@ from mtdna import CANONICAL_ORDER, canonical_order, gene_metadata_frame
 
 ROOT = Path(__file__).resolve().parent
 CLASS_FILTER = "Mammalia"
-SPECTRUM_12 = Path("1init_data/data/MutSpecVertebrates12.csv.gz")
-SPECTRUM_192 = Path("1init_data/data/MutSpecVertebrates192.csv.gz")
+SPECTRA_DIR = ROOT / "mutation_spectra"
+COVERAGE_DIR = SPECTRA_DIR / "inputs_and_coverage"
+SPECTRUM_12 = COVERAGE_DIR / "source_data/MutSpecVertebrates12.csv.gz"
+SPECTRUM_192 = COVERAGE_DIR / "source_data/MutSpecVertebrates192.csv.gz"
 
 # Source, genes, saved cohort and profile size by stage
 COHORTS = {
-    "3compare_t_genes": (
+    "Gene comparison": (
         SPECTRUM_12,
         ("CO1", "Cytb"),
-        Path("3compare_t_genes/data/common_species_CO1_vs_Cytb.csv"),
+        SPECTRA_DIR / "gene_comparison/results/common_species_CO1_vs_Cytb.csv",
         12,
     ),
-    "4tsss_gradient": (
+    "Positional analysis": (
         SPECTRUM_12,
         ("CO1", "CO3", "Cytb"),
-        Path("4tsss_gradient/data/matched_species_CO1_CO3_Cytb.csv"),
+        SPECTRA_DIR / "positional_analysis/results/matched_species_CO1_CO3_Cytb.csv",
         12,
     ),
-    "5context192": (
+    "Sequence context": (
         SPECTRUM_192,
         ("CO1", "CO3", "Cytb"),
-        Path("5context192/data/matched_species_CO1_CO3_Cytb.csv"),
+        SPECTRA_DIR / "sequence_context/results/matched_species_CO1_CO3_Cytb.csv",
         192,
     ),
 }
 
 PROXY_TABLES = (
-    Path("4tsss_gradient/data/gene_tsss_proxy.csv"),
-    Path("5context192/data/gene_tsss_proxy.csv"),
+    SPECTRA_DIR / "positional_analysis/results/gene_tsss_proxy.csv",
+    SPECTRA_DIR / "sequence_context/results/gene_tsss_proxy.csv",
 )
 
 
@@ -54,13 +56,13 @@ if __name__ == "__main__":
     mammal_profiles = {}
     species_by_gene = {}
     for source in (SPECTRUM_12, SPECTRUM_192):
-        table = pd.read_csv(ROOT / source, usecols=["Class", "Gene", "Species"])
+        table = pd.read_csv(source, usecols=["Class", "Gene", "Species"])
         mammals = table.loc[table["Class"].eq(CLASS_FILTER)]
         mammal_profiles[source] = mammals
         species_by_gene[source] = mammals.groupby("Gene")["Species"].agg(set).to_dict()
 
     # Check membership as well as counts to catch species swaps
-    intersection_dir = ROOT / "2species_intersection/data"
+    intersection_dir = COVERAGE_DIR / "results"
     counts = pd.read_csv(intersection_dir / "species_intersection_counts.csv")
     members = pd.read_csv(intersection_dir / "species_intersection_members.csv")
     genes_12 = sorted(species_by_gene[SPECTRUM_12])
@@ -85,13 +87,13 @@ if __name__ == "__main__":
         assert member_lists.get(row.genes, set()) == expected, (
             f"{row.genes}: saved members differ from the source intersection"
         )
-    print(f"Stage 2: counts and members match all {len(counts)} source intersections.")
+    print(f"Coverage: counts and members match all {len(counts)} source intersections.")
 
     for stage, (source, genes, cohort_file, components) in COHORTS.items():
         ordered = canonical_order(genes)
         assert ordered == genes, f"{stage} lists genes out of canonical order: {genes}"
         expected = set.intersection(*(species_by_gene[source][gene] for gene in genes))
-        saved_species = pd.read_csv(ROOT / cohort_file)["Species"]
+        saved_species = pd.read_csv(cohort_file)["Species"]
         assert not saved_species.duplicated().any(), f"{stage}: duplicate saved species"
         saved = set(saved_species)
         assert saved == expected, (
@@ -110,13 +112,13 @@ if __name__ == "__main__":
             f"{stage}: every profile must contain {components} components"
         )
         print(
-            f"Stage {stage[0]}: {len(saved):>3} species x {len(ordered)} genes "
+            f"{stage}: {len(saved):>3} species x {len(ordered)} genes "
             f"= exact intersection, {components} components per profile."
         )
 
-    # Only the stage-4 table includes figure labels
+    # Only the positional analysis includes figure labels
     for table_path in PROXY_TABLES:
-        saved = pd.read_csv(ROOT / table_path)
+        saved = pd.read_csv(table_path)
         rebuilt = gene_metadata_frame(
             saved["Gene"], plot_label="plot_label" in saved.columns
         )
@@ -126,5 +128,5 @@ if __name__ == "__main__":
             check_exact=False,
             rtol=1e-12,
         )
-    print("Stages 4-5: saved DssH metadata matches mtdna.gene_metadata_frame.")
+    print("Positional and context results: saved DssH metadata matches mtdna.gene_metadata_frame.")
     print("Cohort verification passed.")
