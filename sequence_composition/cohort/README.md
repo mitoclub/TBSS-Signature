@@ -1,6 +1,7 @@
 # MIDORI2 mammalian mitochondrial cohort
 
 Build a shared, paired CDS and protein table for the ten Major Arc genes.
+These are H-template genes with L-coding CDS.
 The tracked table is the input to the [between-gene analysis](../between_genes/README.md),
 [within-protein gradients](../within_proteins/README.md) and
 [synonymous codon analysis](../synonymous_codons/README.md).
@@ -27,6 +28,12 @@ for every target gene, retaining a strictly paired comparison:
 - 19,320 `species × gene` sequence records.
 
 The MIDORI `UNIQ_NUC` representatives are not a strict RefSeq-only collection.
+
+The project sets `coding_strand = 1` during export to mark sequences stored
+in forward 5′→3′ CDS orientation. The value also applies to records whose
+source coordinates descend. For genomic mapping, use the accession and
+feature coordinates to resolve assembly orientation. The H/L designation
+identifies the physical mitochondrial strands.
 
 ## Build and verify
 

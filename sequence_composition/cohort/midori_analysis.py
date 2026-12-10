@@ -348,6 +348,7 @@ def _prepare_candidate(
         "accession": locus["accession"],
         "accession_version": locus["accession_version"],
         "MIDORI_organism": nucleotide["organism"],
+        # Forward orientation of the stored CDS
         "coding_strand": 1,
         "transl_table": 2,
         "cds_sequence": cds,

@@ -6,6 +6,9 @@ Does the representation of six amino-acid categories change from the
 N-terminus to the C-terminus **inside** each protein? And how consistent is the
 direction of that change across genes and taxa?
 
+The cohort contains H-template genes with L-coding CDS. Model positions run
+from the N-terminus to the C-terminus of the translated protein.
+
 The separate [topology notebook](topology/TopologyGradients.ipynb) compares
 gradients in and outside transmembrane helices, with an intermembrane-only
 comparison for COX1, COX2, and COX3. [Methods and outputs](topology/README.md)

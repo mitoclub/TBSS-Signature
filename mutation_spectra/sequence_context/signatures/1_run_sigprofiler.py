@@ -63,7 +63,7 @@ if __name__ == "__main__":
             f"Expected only {class_filter}; observed {sorted(set(data['Class']))}"
         )
     if set(data["ContextOrientation"].astype(str).str.lower()) != {"heavy"}:
-        raise ValueError("Signature input must already be heavy-strand oriented")
+        raise ValueError("Signature input must already use H-strand notation")
 
     data["MutSpec"] = validate_spectrum_profiles(data, CONTEXT192_ORDER)
     species = matched_species(data, genes, gene_col="Gene", species_col="Species")

@@ -10,12 +10,12 @@ MTDNA_LENGTH = 16_569
 """Human rCRS genome length in base pairs"""
 
 ORIL_START = 5_730
-"""First rCRS position of the light-strand origin"""
+"""First rCRS position of the L-strand replication origin"""
 
 
 @dataclass(frozen=True)
 class MitochondrialGene:
-    """One protein-coding gene in the human rCRS reference"""
+    """One rCRS protein-coding gene with its transcription template strand"""
 
     key: str
     display: str
@@ -52,7 +52,7 @@ MAJOR_ARC_HEAVY_STRAND: tuple[str, ...] = tuple(
     for gene in MTDNA_GENES
     if gene.strand == "H" and gene.start >= ORIL_START
 )
-"""The ten heavy-strand Major Arc genes downstream of OriL"""
+"""The ten H-template, L-coding Major Arc genes downstream of OriL"""
 
 # Major Arc palette for the MIDORI2 figures
 MAJOR_ARC_GENE_COLORS: dict[str, str] = {

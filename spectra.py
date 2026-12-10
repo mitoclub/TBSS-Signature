@@ -20,7 +20,7 @@ def orient_substitutions_to_heavy_strand(
     keep_original: bool = True,
     original_col: str = "Mut_raw",
 ) -> pd.DataFrame:
-    """Complement coding-strand labels once to obtain heavy-strand notation"""
+    """Complement raw L-coding substitution labels once to obtain H-strand notation"""
 
     if mutation_col not in data.columns:
         raise ValueError(f"Missing mutation column: {mutation_col!r}")

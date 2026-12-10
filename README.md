@@ -73,11 +73,23 @@ how to obtain the archives and rebuild the table.
 Run `python sequence_composition/within_proteins/verify_gradient.py` from the
 root to check residue coordinates, model diagnostics and summaries.
 
-## Coordinate scales and shared code
+## Strand conventions and coordinate scales
+
+H and L denote the physical heavy and light strands. In the genes analysed
+here, H is the transcription template (**H-template**) and the CDS is written
+5′→3′ in the **L-coding** orientation. The NeMu source labels follow the CDS.
+The spectrum analyses convert those labels once to **H-strand notation**.
+COSMIC uses C/T-centred SBS96 labels after selecting components in H-strand
+notation. The MIDORI2 analyses count codons in L-coding CDS orientation.
+
+H-strand C→T corresponds to L-strand G→A and the CDS target share A/(A+G).
+H-strand A→G corresponds to L-strand T→C and the CDS target share C/(C+T).
+Both shares describe codon composition. [NeMu methods](https://pmc.ncbi.nlm.nih.gov/articles/PMC11223800/) ·
+[Strand correspondence](https://pmc.ncbi.nlm.nih.gov/articles/PMC8565317/)
 
 The positional and context analyses use
 `2 × (gene midpoint − 5730) / 16569` as a reference-based proxy for the time
-the heavy strand spends single-stranded. The coordinates come from the human
+the H-strand spends single-stranded. The coordinates come from the human
 rCRS (NC_012920.1). The linear scale applies downstream of OriL and can exceed
 one. Protein positions use `(i − 1) / (L − 1)`, where `L` is the validated
 protein length before masking.

@@ -3,7 +3,7 @@
 ## Question
 
 This analysis visualises how selected mutation-spectrum components vary among
-mitochondrial genes positioned at different distances from the light-strand
+mitochondrial genes positioned at different distances from the L-strand replication
 origin. It compares three related views of the same matched species: normalized
 12-component spectrum weights, pre-normalization opportunity-adjusted burdens,
 and complementary-substitution ratios. It is an exploratory within-species
@@ -17,8 +17,8 @@ description of a proposed single-stranded-duration gradient.
 
 The current analysis uses the exact mammalian shared cohort for `CO1`, `CO3`,
 and `Cytb`. It contains 52 species and examines `C>T`, `A>G`, `G>A`, and `T>C`
-after orienting substitutions to heavy-strand notation. `CLASS_FILTER` is fixed
-to `"Mammalia"` for the current project.
+after converting the raw L-coding labels once to H-strand notation.
+`CLASS_FILTER` is fixed to `"Mammalia"` for the current project.
 
 ## TSSS proxy
 
@@ -141,7 +141,7 @@ The bins can differ in size by one codon.
 
 For each species and window, sum the NeMu `ProbaMut` weights. The script
 reproduces the published whole-gene `Observed` values before binning and uses
-the same heavy-strand convention as the main analysis. Compare the share
+the same H-strand notation as the main analysis. Compare the share
 of `C>T` in `C>T + G>A` and of `A>G` in `A>G + T>C`. Each species contributes
 one late-minus-early difference when both shares are defined.
 

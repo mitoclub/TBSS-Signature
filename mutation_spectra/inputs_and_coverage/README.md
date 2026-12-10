@@ -11,6 +11,10 @@ mitochondrial genes? The current input gives 104 common species for
 The supplied [source tables](source_data/) are read-only inputs for the
 mutation-spectrum branch.
 
+NeMu writes substitution labels in L-coding orientation for these H-template
+genes. The inspection notebook converts the raw labels once to H-strand
+notation. Coverage uses the source labels to check profile completeness.
+
 - [SBS12](source_data/MutSpecVertebrates12.csv.gz) provides the 12-component
   spectra for coverage, [gene comparison](../gene_comparison/README.md) and
   [positional analysis](../positional_analysis/README.md)

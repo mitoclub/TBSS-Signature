@@ -3,6 +3,10 @@
 Do residues inside transmembrane helices show a different N-to-C gradient
 from residues outside helices of the same protein?
 
+Topology and gradient coordinates follow the translated protein from its
+N-terminus to its C-terminus. The underlying genes have H templates and
+L-coding CDS.
+
 ## Reproduce
 
 Open [TopologyGradients.ipynb](TopologyGradients.ipynb) and select **Run All**

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This stage asks whether the trinucleotide context of four heavy-strand
+This stage asks whether the trinucleotide context of four H-strand
 transitions (`C>T`, `A>G`, `G>A`, and `T>C`) changes across the matched
 `CO1`--`CO3`--`Cytb` gene series. It also provides a compact quality-control
 view of the complete 192-component spectra.
@@ -16,12 +16,16 @@ therefore within the same species cohort.
 - [NeMu SBS192 spectra](../inputs_and_coverage/source_data/MutSpecVertebrates192.csv.gz): probabilistically weighted
   reconstructed substitutions, expected synonymous opportunities, and
   normalized 192-component spectra.
-- `context192_analysis.py`: reusable parsing, heavy-strand orientation,
+- `context192_analysis.py`: parsing and reverse complementation of contexts,
   validation, context-share, bootstrap-summary, and positional-slope helpers.
 - [Mitochondrial metadata](../../mtdna.py): canonical gene order, rCRS
   coordinates, and the DssH proxy shared with the [positional analysis](../positional_analysis/README.md).
 
 ## Run
+
+The notebook reverse-complements each raw L-coding context once to obtain
+H-strand notation, including the flanking bases. It marks the exported
+table with `ContextOrientation=heavy`.
 
 Open [Context192MatchedGenes.ipynb](Context192MatchedGenes.ipynb) from the
 repository root or this folder and run all cells. The notebook saves its

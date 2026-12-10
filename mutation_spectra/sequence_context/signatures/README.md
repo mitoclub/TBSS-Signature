@@ -3,8 +3,11 @@
 This analysis fits COSMIC v3.3 SBS96 signatures to three mean mitochondrial
 gene spectra from the [context analysis](../README.md). The input is the
 [matched SBS192 table](../results/matched_192_spectra_CO1_CO3_Cytb.csv.gz),
-which contains heavy-strand-oriented spectra for COX1, COX3, and CytB in
+which contains spectra in H-strand notation for COX1, COX3, and CytB in
 the same 52 mammalian species.
+
+Branches select substitutions in H-strand notation before conversion to
+C/T-centred SBS96 labels. The SBS96 channels use this canonical notation.
 
 ## Inspect the saved results
 

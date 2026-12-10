@@ -3,7 +3,7 @@
 ## Question
 
 This analysis compares two amino-acid count ratios across ten mammalian
-mitochondrial protein-coding genes in Major Arc order:
+mitochondrial H-template genes with L-coding CDS, in Major Arc order:
 
 `COX1 → COX2 → ATP8 → ATP6 → COX3 → ND3 → ND4L → ND4 → ND5 → CytB`.
 
@@ -18,7 +18,7 @@ The ratios are:
 
 The less specific `Pro/Phe` ratio is no longer calculated. ND1 and ND2 are
 outside the Major Arc definition used by the project. ND6 lies physically in
-the arc but is excluded because it is encoded on the opposite, light strand.
+the arc and is excluded because it has an L template and H-coding CDS.
 MIDORI names ATP6 and ATP8 `A6` and `A8`; the notebook uses their familiar
 display names.
 
