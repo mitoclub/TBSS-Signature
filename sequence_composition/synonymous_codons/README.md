@@ -19,8 +19,8 @@ contains ACN, CCN, CGN, CTN, GCN, GGN, GTN and TCN.
   codon. Require at least three eligible codons in each third for a taxon.
   Compare the paired shares in percentage points with a two-sided t-test
   across at least 30 matched taxa with variable differences.
-- **Continuous position.** Fit a binomial logistic model per taxon, gene,
-  codon family and ending comparison. The target ending A or C is coded
+- **Continuous position at fourfold sites.** Fit a binomial logistic model
+  per taxon, gene, fourfold family and ending comparison. The target ending A or C is coded
   as 1, and its alternative as 0. Scale the original codon index so that
   initiation is 0 and the terminal codon slot is 1, including incomplete
   genomic stops. Keep these coordinates after masking start, stop and other
@@ -38,8 +38,9 @@ contains ACN, CCN, CGN, CTN, GCN, GGN, GTN and TCN.
   effects within each taxon. Taxa receive equal weight in both summaries.
   Eligibility can differ across taxa, genes and methods.
 
-For each method, Holm corrects all eligible gene–family–ending tests jointly.
-The fourfold tables reuse the corresponding estimates and adjusted p-values.
+For the thirds analysis, Holm corrects all eligible gene–family–ending tests
+jointly and the fourfold table reuses the corresponding adjusted p-values.
+For the continuous analysis, Holm covers the eligible fourfold family tests.
 Pooled fourfold rows have their own Holm family, across genes and endings,
 including the two all-genes estimates. Positive effects indicate a higher
 share of the target ending toward the end of the CDS.
@@ -50,11 +51,11 @@ share of the target ending toward the end of the CDS.
 | --- | --- |
 | [Counts by third](results/counts_by_third.csv) | Raw ending counts by gene and family before matched-taxon filtering |
 | [Paired thirds](results/paired_composition.csv) · [Fourfold thirds](results/fourfold_composition.csv) | Endpoint shares, paired changes, confidence intervals and tests |
-| [Logistic estimates](results/logistic_gradients.csv) · [Fourfold logistic estimates](results/fourfold_logistic_gradients.csv) | Mean slopes, OR, confidence intervals and tests |
+| [Fourfold logistic estimates](results/fourfold_logistic_gradients.csv) | Mean slopes, OR, confidence intervals and tests |
 | [Model diagnostics](results/logistic_diagnostics.csv) · [Profiles](results/logistic_profiles.csv) | Taxon counts by fit outcome and mean predicted composition |
 | [Thirds heatmap](figures/codon_ending_changes.png) · [Fourfold thirds heatmap](figures/fourfold_ending_changes.png) | Last minus first, in percentage points |
-| [Slope heatmap](figures/logistic_gradients.png) · [Fourfold slope heatmap](figures/fourfold_logistic_gradients.png) | Mean log odds ratio for a full CDS |
-| [A/G curves](figures/logistic_profiles_a.png) · [C/T curves](figures/logistic_profiles_c.png) | Mean taxon predictions across normalized positions, with fourfold families marked |
+| [Fourfold slope heatmap](figures/fourfold_logistic_gradients.png) | Mean log odds ratio for a full CDS |
+| [A/G curves](figures/logistic_profiles_a.png) · [C/T curves](figures/logistic_profiles_c.png) | Mean taxon predictions at fourfold sites across normalized positions |
 
 Figures are available as PNG and PDF. Curve endpoints can extend beyond
 the observed positions for a given family. The curves describe mean
@@ -75,6 +76,8 @@ probabilities, while the slope heatmaps summarize taxon log odds ratios.
   OR is 1.27 for A/G (95% CI 1.18–1.36, Holm p = 1.8 × 10⁻⁹) and
   1.00 for C/T (95% CI 0.98–1.03, Holm p = 1.00). C/T still rises in
   COX1 Gly GGN (OR 3.38) and falls in COX3 Thr ACN (OR 0.31).
+  Restricting Holm to the 61 fourfold family tests changes one classification.
+  CytB Gly GGN A/G now meets the 0.05 cutoff (Holm p = 0.039).
 
 ## Interpretation limits
 
@@ -85,3 +88,12 @@ the mutable sites. The models treat taxa as independent even though they
 share ancestry. Sparse endings and short genes can leave few eligible fits.
 Within-gene position can also reflect sequence context, functional constraints
 and codon use. The primary analysis retains overlapping CDS sites.
+
+Of 309,120 planned fourfold fits, 141,098 (45.6%) had both endings but
+fewer than five of one ending. Another 125,723 (40.7%) had one or no
+ending. A conditional logistic model stratified by taxon could estimate
+a common within-taxon slope for each gene, family and ending comparison.
+It would use strata with both endings even when one has fewer than five
+observations. Its common slope would have a different interpretation from
+the current mean of individual slopes.
+[Conditional logistic regression](https://pmc.ncbi.nlm.nih.gov/articles/PMC4416185/)
