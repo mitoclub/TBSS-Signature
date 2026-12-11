@@ -1,0 +1,17 @@
+TaxID,Search,PassingHits,TopHitTaxID,Species,PublishedCO1,UniqueNUC
+37189,species,13,37189,Hippotragus niger,True,19
+37189,outgroup,10,82125,Hippotragus niger,True,19
+74394,species,19,74394,Mesoplodon grayi,True,19
+74394,outgroup,10,27616,Mesoplodon grayi,True,19
+9838,species,36,9838,Camelus dromedarius,True,49
+9838,outgroup,10,2966214,Camelus dromedarius,True,49
+9793,species,23,9793,Equus asinus,True,46
+9793,outgroup,10,216182,Equus asinus,True,46
+9544,species,57,9544,Macaca mulatta,True,98
+9544,outgroup,10,78449,Macaca mulatta,True,98
+37017,species,41,37017,Oligoryzomys nigripes,True,95
+37017,outgroup,10,56213,Oligoryzomys nigripes,True,95
+9606,species,2000,9606,Homo sapiens,True,5142
+9606,outgroup,10,37011,Homo sapiens,True,5142
+10090,species,106,10090,Mus musculus,True,240
+10090,outgroup,10,39442,Mus musculus,True,240
